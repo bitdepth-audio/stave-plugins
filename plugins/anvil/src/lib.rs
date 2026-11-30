@@ -28,6 +28,9 @@ pub use engine::Anvil;
 /// For the workspace conformance suite (perf profile, rate invariance).
 #[doc(hidden)]
 pub use engine::RcCoupledTriodeCascade;
+/// For the laws (COLLAPSE's voice and onset counts).
+#[doc(hidden)]
+pub use engine::AnvilTaps;
 pub use params::AnvilParameters;
 
 stave::export!(Anvil, vst3_class_ids: {

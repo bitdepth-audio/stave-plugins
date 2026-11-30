@@ -5,22 +5,31 @@
 //! parallel_amplifier.rs  blend between complete amplifier topologies
 //! parallel_amplifier/    nonlinear branch and split-band topology
 //! output_conditioner.rs  post-amplifier response and bandwidth
+//! drop_tune.rs           the polyphonic drop-tune pedal in front (DROP)
+//! collapse.rs            per-pick collapsing loops of the head (COLLAPSE)
+//! onset_detector.rs      pick onsets on the dry input
 //! ```
-//! Path per lane: input high-pass → difference-tone generation → parallel
-//! amplifier → high-band limiting → passive tone stack → output conditioner.
+//! Path per lane: (DROP on) the drop-tune pedal → input high-pass → difference-tone generation → parallel
+//! amplifier → high-band limiting → passive tone stack → output conditioner,
+//! then (COLLAPSE on) the loops are added before the output level.
 //! Reusable mechanisms live in stave-dsp; this topology stays concrete because
 //! it is Anvil's product design.
 
 use stave::dsp::Slew;
 use stave::prelude::*;
 
+mod collapse;
 mod difference_tone;
+mod drop_tune;
 mod high_band_limiter;
+mod onset_detector;
 mod output_conditioner;
 mod parallel_amplifier;
 mod tone_section;
 
+use collapse::Collapse;
 use difference_tone::DifferenceToneGenerator;
+use drop_tune::DropPedals;
 use high_band_limiter::HighBandLimiter;
 use output_conditioner::OutputConditioner;
 use parallel_amplifier::{ParallelAmplifier, SettledSupply};
@@ -74,6 +83,10 @@ pub struct AnvilTaps {
     pub v_min: Tap,
     pub v_max: Tap,
     pub draw_mean: Tap,
+    /// COLLAPSE voices sounding (or recording) at the block's end.
+    pub collapse_voices: Tap,
+    /// Picks COLLAPSE has recognised since `prepare`.
+    pub collapse_onsets: Tap,
 }
 
 /// The plugin: the panel, its glides, and the amplifier they drive.
@@ -86,6 +99,14 @@ pub struct Anvil {
     settled: Amplifier,
     panel: Panel,
     output_level: Smoother,
+    /// COLLAPSE: its own loops of the head's output, after the amplifier.
+    /// Not part of [`Amplifier`]: its recordings are never cloned.
+    collapse: Collapse,
+    collapse_mix: Smoother,
+    /// DROP: one pedal a channel, in front of the head. Outside
+    /// [`Amplifier`] too (its frames are never cloned on reset).
+    drop_tuners: DropPedals,
+    drop_blend: Smoother,
     /// What the amplifier costs a block (`amp_ns_per_sample`,
     /// `amp_load`). Input conditioning, difference tones, the parallel
     /// amplifier, the band limiter, tone stack and output conditioner
@@ -115,6 +136,13 @@ struct Amplifier {
     /// reference input is min(input + gain, ceiling), and makeup is the
     /// target minus that.
     makeup_gain: f32,
+    /// The lanes have heard the same samples since they were last made
+    /// equal (prepare, settle, reset), so the second would compute the
+    /// first's bits: while that holds and both hear the same sample
+    /// again, only the first runs, and the second is brought up to date
+    /// (a copy) when the inputs first differ. A mono guitar on a stereo
+    /// track costs one lane, not two.
+    lanes_in_step: bool,
 }
 
 impl Amplifier {
@@ -177,6 +205,29 @@ impl Amplifier {
             }
         }
         others.clone_from(lane);
+        self.lanes_in_step = true;
+    }
+
+    /// One frame through the lanes: `inputs[..channels]` in, the lanes'
+    /// outputs out (before the output gain).
+    #[inline]
+    fn process_frame(&mut self, inputs: [f32; 2], channels: usize) -> [f32; 2] {
+        if channels == 2 && self.lanes_in_step {
+            if inputs[0].to_bits() == inputs[1].to_bits() {
+                let output = process_lane_sample(&mut self.lanes[0], inputs[0]);
+                return [output, output];
+            }
+            let (lane, other) = self.lanes.pair_mut();
+            other.clone_from(lane);
+        }
+        // Lanes that run apart (or one lane alone) are no longer known equal.
+        self.lanes_in_step = false;
+        let mut outputs = [0.0f32; 2];
+        for channel_index in 0..channels {
+            outputs[channel_index] =
+                process_lane_sample(&mut self.lanes[channel_index], inputs[channel_index]);
+        }
+        outputs
     }
 
     fn apply(&mut self, panel: PanelControlValues) {
@@ -262,10 +313,10 @@ fn process_lane_sample(processing_lane: &mut ProcessingLane, input_sample: f32) 
 
 impl Plugin for Anvil {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.anvil.vst3",
-        name: "Stave Anvil",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.anvil.vst3",
+        name: "Anvil",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "The impossible metalcore head.",
         features: &[Feature::AudioEffect, Feature::Stereo],
         ..Info::EFFECT
@@ -307,6 +358,7 @@ impl Plugin for Anvil {
                 last_tone_settings: LastAppliedSettings::new(),
                 last_output_settings: LastAppliedSettings::new(),
                 makeup_gain: 1.0,
+                lanes_in_step: true,
             };
         Self {
             taps,
@@ -314,6 +366,10 @@ impl Plugin for Anvil {
             amplifier,
             panel: Panel::new(parameters),
             output_level: Smoother::new(&parameters.output_level),
+            collapse: Collapse::new(),
+            collapse_mix: Smoother::new(&parameters.collapse_mix),
+            drop_tuners: DropPedals::new(),
+            drop_blend: Smoother::new(&parameters.drop_blend),
             parameters: parameters.clone(),
             cost: CostTaps::new(telemetry, cost_tap_ids!("amp")),
         }
@@ -321,6 +377,10 @@ impl Plugin for Anvil {
 
     fn prepare(&mut self, environment: &Environment) {
         self.output_level.prepare(environment);
+        self.collapse_mix.prepare(environment);
+        self.collapse.prepare(environment.sample_rate);
+        self.drop_blend.prepare(environment);
+        self.drop_tuners.prepare(environment.sample_rate);
         self.panel.prepare(environment);
         self.cost.prepare(environment.sample_rate);
         self.amplifier.prepare(
@@ -337,15 +397,29 @@ impl Plugin for Anvil {
     fn reset(&mut self) {
         self.output_level
             .snap(AnyParam::value(&self.parameters.output_level));
+        self.collapse_mix
+            .snap(AnyParam::value(&self.parameters.collapse_mix));
         self.panel.snap(&self.parameters);
         self.amplifier.clone_from(&self.settled);
+        self.collapse.reset();
+        self.drop_blend
+            .snap(AnyParam::value(&self.parameters.drop_blend));
+        self.drop_tuners.reset();
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
         let parameters = &self.parameters;
         let mut panel = self.panel.ramp(block, parameters);
         let mut output_level_values = self.output_level.ramp(block, &parameters.output_level);
+        let mut collapse_mix_values = self.collapse_mix.ramp(block, &parameters.collapse_mix);
+        let collapse_enabled = parameters.collapse.value();
+        let collapse_seconds = parameters.collapse_time.value();
+        let life_seconds = parameters.collapse_life.value();
         let amplifier = &mut self.amplifier;
+        let collapse = &mut self.collapse;
+        let mut drop_blend_values = self.drop_blend.ramp(block, &parameters.drop_blend);
+        let drop_semitones = parameters.drop_tuning.value().semitones();
+        let drop_tuners = &mut self.drop_tuners;
         let frames = block.frames();
         let audio_lanes = block.lanes::<2>();
         let active_channel_count = audio_lanes.active().min(2);
@@ -354,18 +428,59 @@ impl Plugin for Anvil {
             if audio_frame.index() % CONTROL_INTERVAL == 0 {
                 amplifier.apply(panel_values.into());
             }
-            let final_output_gain =
-                db_to_amp(output_level_values.next()) * amplifier.makeup_gain * 0.5;
+            let output_gain = db_to_amp(output_level_values.next());
+            let collapse_mix = collapse_mix_values.next();
+            let final_output_gain = output_gain * amplifier.makeup_gain * 0.5;
+            let drop_blend = drop_blend_values.next();
+            // DROP, in front of everything; skipped entirely when off.
+            let mut guitar_inputs = [0.0f32; 2];
             for channel_index in 0..active_channel_count {
-                let output_sample = process_lane_sample(
-                    &mut amplifier.lanes[channel_index],
-                    audio_frame.input(channel_index),
-                ) * final_output_gain;
-                audio_frame.write(channel_index, output_sample);
+                guitar_inputs[channel_index] = audio_frame.input(channel_index);
+            }
+            let head_inputs = drop_tuners.process_frame(
+                guitar_inputs,
+                active_channel_count,
+                drop_semitones,
+                drop_blend,
+            );
+            let lane_outputs = amplifier.process_frame(head_inputs, active_channel_count);
+            if !collapse.is_engaged(collapse_enabled) {
+                for channel_index in 0..active_channel_count {
+                    audio_frame.write(channel_index, lane_outputs[channel_index] * final_output_gain);
+                }
+                return;
+            }
+            // COLLAPSE: the head's output (at the head's level, before
+            // the output trim) is recorded; the loops join it there.
+            let (mut dry_sum, mut head_sum) = (0.0f32, 0.0f32);
+            for channel_index in 0..active_channel_count {
+                // Picks are found on the guitar as played (before DROP's delay).
+                dry_sum += guitar_inputs[channel_index];
+                head_sum += lane_outputs[channel_index];
+            }
+            let channel_scale = 1.0 / active_channel_count.max(1) as f32;
+            let (left, right) = collapse.process_frame(
+                dry_sum * channel_scale,
+                head_sum * channel_scale * amplifier.makeup_gain * 0.5,
+                collapse_enabled,
+                collapse_seconds,
+                life_seconds,
+            );
+            let loop_gain = collapse_mix * output_gain;
+            let loops = if active_channel_count == 2 { [left, right] } else { [0.5 * (left + right); 2] };
+            for channel_index in 0..active_channel_count {
+                audio_frame.write(
+                    channel_index,
+                    lane_outputs[channel_index] * final_output_gain + loops[channel_index] * loop_gain,
+                );
             }
         }));
         drop(panel);
         drop(output_level_values);
+        drop(collapse_mix_values);
+        drop(drop_blend_values);
+        self.taps.collapse_voices.set(self.collapse.active_voice_count() as f64);
+        self.taps.collapse_onsets.set(self.collapse.onset_count() as f64);
         let measurements = self.amplifier.lanes[0]
             .parallel_amplifier
             .take_measurements();
@@ -389,6 +504,15 @@ impl Plugin for Anvil {
             measurements.full_band_power_pair_draw_sum
                 / measurements.full_band_power_pair_draw_sample_count.max(1.0),
         ));
+    }
+
+    /// DROP's pedal delay while it is in the path (read by the host at
+    /// activation); 0 with DROP off, where the stage is skipped.
+    fn latency(&self) -> u32 {
+        match self.parameters.drop_tuning.value().semitones() {
+            Some(_) => self.drop_tuners.latency() as u32,
+            None => 0,
+        }
     }
 
     fn face(parameters: &AnvilParameters) -> Option<Face> {
@@ -482,5 +606,80 @@ mod performance_tests {
              tone={tone_section_nanoseconds_per_sample:.1}, \
              output={output_conditioner_nanoseconds_per_sample:.1}"
         );
+    }
+}
+
+/// COLLAPSE OFF IS THE HEAD: the plugin's output, bit for bit, is the
+/// amplifier alone (`process_lane_sample` × the output gain, exactly
+/// as before COLLAPSE existed) — at defaults and at a far setting with
+/// COLLAPSE's own knobs moved.
+#[cfg(test)]
+mod collapse_off_tests {
+    use super::*;
+    use stave_test::PluginHarness;
+
+    fn assert_head_alone(settings: &[(&str, f64)]) {
+        const BLOCK: usize = 256;
+        let mut harness = settings
+            .iter()
+            .fold(PluginHarness::<Anvil>::builder().block_size(BLOCK), |builder, (name, value)| {
+                builder.set(name, *value)
+            })
+            .build();
+        let mut reference = harness.plugin().settled.clone();
+        let panel = PanelControlValues::read(harness.params());
+        let output_gain = db_to_amp(harness.params().output_level.value());
+        let mut frame = 0usize;
+        for block_index in 0..64 {
+            let input: Vec<f32> = (0..BLOCK)
+                .map(|offset| {
+                    let time = (block_index * BLOCK + offset) as f32 / 48_000.0;
+                    let pick = (time * 4.0).fract();
+                    (core::f32::consts::TAU * 98.0 * time).sin() * 0.4 * (-pick * 12.0).exp()
+                })
+                .collect();
+            for channel in harness.inputs_mut() {
+                channel.copy_from_slice(&input);
+            }
+            harness.process(&[]);
+            for (offset, input_sample) in input.iter().enumerate() {
+                if frame.is_multiple_of(CONTROL_INTERVAL) {
+                    reference.apply(panel);
+                }
+                let gain = output_gain * reference.makeup_gain * 0.5;
+                for (channel_index, channel) in harness.outputs().iter().enumerate() {
+                    let expected =
+                        process_lane_sample(&mut reference.lanes[channel_index], *input_sample) * gain;
+                    assert_eq!(
+                        channel[offset].to_bits(),
+                        expected.to_bits(),
+                        "frame {frame} channel {channel_index}: {} vs {expected}",
+                        channel[offset]
+                    );
+                }
+                frame += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn collapse_off_is_the_head_alone_at_defaults() {
+        assert_head_alone(&[]);
+    }
+
+    #[test]
+    fn collapse_off_is_the_head_alone_at_a_far_setting() {
+        assert_head_alone(&[
+            ("gain", 26.0),
+            ("squash", 16.0),
+            ("focus", 1.0),
+            ("sub", 0.6),
+            ("edge", 0.8),
+            ("output", -6.0),
+            ("time", 0.3),
+            ("life", 50.0),
+            ("mix", 1.0),
+            ("blend", 0.3),
+        ]);
     }
 }

@@ -97,12 +97,6 @@ pub struct RcCoupledTriodeCascade {
     /// every stage's output frame — B+ droop moves ceiling and gain
     /// together. 1 = stiff/idle.
     supply_scale: f32,
-    /// Normalized aggregate plate current, last sample (1 = idle).
-    /// THE honest sag driver: conduction depth follows the input
-    /// even when the output level is pinned, so a supply fed from
-    /// here moves the operating point PER HIT — tone and level
-    /// co-vary, nothing is overlaid.
-    normalized_supply_draw: f32,
 }
 
 impl Default for RcCoupledTriodeCascade {
@@ -155,7 +149,6 @@ impl RcCoupledTriodeCascade {
             stage_cathode_settings: [(0.0, 0.0); MAXIMUM_STAGE_COUNT],
             cathode_constants,
             supply_scale: 1.0,
-            normalized_supply_draw: 1.0,
         };
         cascade.rebuild_stages();
         cascade
@@ -251,7 +244,6 @@ impl RcCoupledTriodeCascade {
         }
         self.stage_outputs = [0.0; MAXIMUM_STAGE_COUNT];
         self.supply_scale = 1.0;
-        self.normalized_supply_draw = 1.0;
         for envelope in self
             .blocking_envelopes
             .iter_mut()
@@ -347,12 +339,6 @@ impl RcCoupledTriodeCascade {
     pub fn stage_count(&self) -> usize {
         self.stage_count
     }
-    /// Normalized aggregate plate current at the last sample
-    /// (1 = idle; conduction pushes above, cutoff below). Feed a
-    /// supply from this — the physical B+ draw.
-    pub fn supply_draw(&self) -> f32 {
-        self.normalized_supply_draw
-    }
     /// Supply scale (B+ relative to idle) (per-sample cheap: it lands
     /// in the frames the next `process_sample` writes anyway). Sag
     /// is THE mechanism that moves a pinned cascade's envelope.
@@ -420,9 +406,29 @@ impl RcCoupledTriodeCascade {
     /// Process one sample through the cascade.
     #[inline]
     pub fn process_sample(&mut self, input_sample: f32) -> f32 {
+        self.commit_frames();
+        let mut output_sample = input_sample;
+        for stage_index in 0..self.stage_count {
+            output_sample = self.tick_stage(stage_index, output_sample);
+        }
+        self.advance_drivers();
+        output_sample
+    }
+
+    /// A sample in three steps, so a caller running several cascades on
+    /// one sample can interleave them stage by stage (independent chains
+    /// the core overlaps, where one cascade is a serial chain of
+    /// latencies): [`commit_frames`](Self::commit_frames), then
+    /// [`tick_stage`](Self::tick_stage) for each of the
+    /// [`stage_count`](Self::stage_count) stages in order, then
+    /// [`advance_drivers`](Self::advance_drivers). The same arithmetic
+    /// as [`process_sample`](Self::process_sample), in the same order.
+    ///
+    /// Frames from LAST sample's driver states (slow states; the
+    /// one-sample lag is immaterial and keeps ADAA commit clean).
+    #[inline]
+    pub fn commit_frames(&mut self) {
         let (grid_bias, grid_drive, output_scale) = self.triode_prototype.frame_params();
-        // 1) Frames from LAST sample's driver states (slow states; the
-        //    one-sample lag is immaterial and keeps ADAA commit clean).
         for stage_index in 0..self.stage_count {
             let drive = grid_drive as f32
                 * if stage_index > 0 {
@@ -443,22 +449,28 @@ impl RcCoupledTriodeCascade {
             };
             self.curves[stage_index].set_pending(frame);
         }
-        // 2) The cascade — flat: coupler then curve, per stage, the
-        // exact slot order the chain ran.
-        let mut output_sample = input_sample;
-        for stage_index in 0..self.stage_count {
-            output_sample = Stage::tick(&mut self.couplers[stage_index], output_sample);
-            output_sample = Stage::tick(&mut self.curves[stage_index], output_sample);
-            self.stage_outputs[stage_index] = output_sample;
-        }
-        // 3) Advance drivers from this sample's senses/taps.
+    }
+
+    /// One stage, flat: coupler then curve, the exact slot order the
+    /// chain ran.
+    #[inline]
+    pub fn tick_stage(&mut self, stage_index: usize, input_sample: f32) -> f32 {
+        let coupled = Stage::tick(&mut self.couplers[stage_index], input_sample);
+        let output_sample = Stage::tick(&mut self.curves[stage_index], coupled);
+        self.stage_outputs[stage_index] = output_sample;
+        output_sample
+    }
+
+    /// Advance the drivers from this sample's senses/taps.
+    #[inline]
+    pub fn advance_drivers(&mut self) {
+        let output_scale = self.triode_prototype.frame_params().2;
         let (
             cathode_resistance_ohms,
             idle_cathode_voltage,
             idle_plate_current,
             plate_resistance_ohms,
         ) = self.cathode_constants;
-        let mut aggregate_plate_current = 0.0f64;
         for stage_index in 0..self.stage_count {
             let (excess_grid_conduction, normalized_stage_output) = {
                 let stage_output = f64::from(self.stage_outputs[stage_index]);
@@ -468,13 +480,16 @@ impl RcCoupledTriodeCascade {
                 )
             };
             // Grid current saturates (clamp + source resistance) — the
-            // same saturating map as the previous implementation.
-            let grid_current = excess_grid_conduction / (1.0 + 0.5 * excess_grid_conduction);
+            // same saturating map as the previous implementation. No
+            // conduction (most of a cycle) is zero current, sign kept.
+            let grid_current = if excess_grid_conduction == 0.0 {
+                excess_grid_conduction
+            } else {
+                excess_grid_conduction / (1.0 + 0.5 * excess_grid_conduction)
+            };
             let blocking_target = (grid_current * self.blocking_depth as f64).min(8.0);
             self.blocking_voltages[stage_index] =
                 self.blocking_envelopes[stage_index].tick(blocking_target as f32);
-            aggregate_plate_current +=
-                (idle_plate_current + normalized_stage_output / plate_resistance_ohms).max(0.0);
             let cathode_depth = if self.stage_cathode_settings[stage_index].1 > 0.0 {
                 self.stage_cathode_settings[stage_index].0
             } else {
@@ -492,11 +507,8 @@ impl RcCoupledTriodeCascade {
                 self.cathode_bias_shifts[stage_index] = 0.0;
             }
         }
-        self.normalized_supply_draw = (aggregate_plate_current
-            / (idle_plate_current * self.stage_count.max(1) as f64))
-            .max(0.0) as f32;
-        output_sample
     }
+
     /// Test/inspection: current blocking voltage at a stage.
     pub fn blocking_voltage(&self, stage_index: usize) -> f64 {
         self.blocking_voltages[stage_index.min(MAXIMUM_STAGE_COUNT - 1)] as f64
