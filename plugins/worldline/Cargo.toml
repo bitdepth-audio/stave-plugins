@@ -1,0 +1,22 @@
+[package]
+name = "stave-worldline-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Stave Worldline — a time warp you draw: where in the past the playhead sits, step by step."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stave.workspace = true
+
+[dev-dependencies]
+stave-test.workspace = true
+stave-host.workspace = true
+
+[lints]
+workspace = true
