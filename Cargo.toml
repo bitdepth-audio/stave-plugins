@@ -21,6 +21,7 @@ members = [
     "plugins/multiband-comp/profile",
     "conformance",
     "plugins/alnico",
+    "tools/moduleinfo",
 ]
 
 [workspace.package]

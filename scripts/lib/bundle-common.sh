@@ -67,6 +67,13 @@ make_bundle() {
 </dict>
 </plist>
 PLIST
+  # VST3 hosts read the plugin's name, vendor and kind (instrument or
+  # effect) from moduleinfo.json without loading it; written from the
+  # class the factory declares, so it cannot drift from the code.
+  if [[ "$ext" == vst3 ]]; then
+    cargo build --release -q -p stave-moduleinfo >&2 || return 1
+    "${CARGO_TARGET_DIR:-${REPO_ROOT}/target}/release/stave-moduleinfo" "$path" "$STAVE_BUNDLE_VERSION" >&2 || return 1
+  fi
   # Ad-hoc sign the bundle: the linker signs the dylib, but an unsigned
   # (or stale-signed) bundle is rejected by strict scanners such as
   # Live's ("code has no resources but signature indicates they must be
