@@ -25,6 +25,12 @@
 //!   warming up: hit it harder and longer, it drifts);
 //! * SYMP — the OTHER voices' energy bleeding in (sympathetic
 //!   strings; a lone voice hears none).
+//!
+//! EXPRESSION (docs/controls.md): the sustain pedal holds released
+//! notes; pitch bend moves every voice ±2 semitones (the rotor and the
+//! wires it drives); the mod wheel leans on FORCE — from the knob up to
+//! full drive at full wheel — and aftertouch leans the same way (the
+//! harder of the two wins): play into the machine.
 
 use core::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
 
@@ -32,6 +38,7 @@ use stave::dsp::{
     hz_of_key, mod_lfo_rate, rise, standard_sources, sympathy, tau_coeff, Adsr, AdsrConfig, Ensemble, ModLfo,
     ModLfoShape, NoteSources, Steal, Voice, VoiceEvent, VoiceRack, Xorshift32,
 };
+use stave::expression::DEFAULT_BEND_SEMITONES;
 use stave::prelude::*;
 
 mod rotor;
@@ -145,6 +152,12 @@ pub struct DynamoVoice {
     level_db_target: f32,
     pitch_st: f32,
     level_db: f32,
+    /// The player's bend (semitones): target per frame from the
+    /// engine, glided like the matrix's; and the bend the wires were
+    /// last tuned to.
+    expr_st_target: f32,
+    expr_st: f32,
+    tuned_st: f32,
     glide: f32,
     /// Base envelope knobs (the mod scales DECAY from these).
     base_env: AdsrConfig,
@@ -204,6 +217,9 @@ impl DynamoVoice {
             level_db_target: 0.0,
             pitch_st: 0.0,
             level_db: 0.0,
+            expr_st_target: 0.0,
+            expr_st: 0.0,
+            tuned_st: 0.0,
             glide: 1.0,
             base_env: AdsrConfig {
                 attack_ms: 5.0,
@@ -289,11 +305,20 @@ impl DynamoVoice {
         };
         if next != self.wire_voicing {
             self.wire_voicing = next;
-            if self.hz > 0.0 {
-                self.wires[0].tune(self.hz, -wire::PAIR_CENTS, next.0, next.1, self.sr);
-                self.wires[1].tune(self.hz, wire::PAIR_CENTS, next.0, next.1, self.sr);
-            }
+            self.tune_wires();
         }
+    }
+
+    /// Tune the wires to the note, bent by the player, at the current
+    /// voicing.
+    fn tune_wires(&mut self) {
+        if self.hz <= 0.0 {
+            return;
+        }
+        let (ring_s, stiff) = if self.wire_voicing.0.is_nan() { self.wire_target } else { self.wire_voicing };
+        let hz = self.hz * (self.tuned_st / 12.0).exp2();
+        self.wires[0].tune(hz, -wire::PAIR_CENTS, ring_s, stiff, self.sr);
+        self.wires[1].tune(hz, wire::PAIR_CENTS, ring_s, stiff, self.sr);
     }
 
     /// The LIFE dials + shared-supply hum clock, per block. The
@@ -383,9 +408,14 @@ impl Voice for DynamoVoice {
         self.level_db = 0.0;
         self.pitch_st_target = 0.0;
         self.level_db_target = 0.0;
+        self.expr_st_target = 0.0;
+        self.expr_st = 0.0;
+        self.tuned_st = 0.0;
     }
     fn note_on(&mut self, hz: f32, velocity: f32) {
         self.hz = hz;
+        // Tuned to the note itself; a held bend retunes it next tick.
+        self.tuned_st = 0.0;
         // The rotor is COMMANDED, not set: it spins up from
         // wherever the shaft currently sits (0 from silence, the
         // previous note's speed on a reused voice — the machine
@@ -441,6 +471,12 @@ impl Voice for DynamoVoice {
         self.level_db += self.glide * (self.level_db_target - self.level_db);
         self.sag_mult += self.glide * (self.sag_mult_target - self.sag_mult);
         self.width += self.glide * (self.width_target - self.width);
+        self.expr_st += self.glide * (self.expr_st_target - self.expr_st);
+        let bent = if self.expr_st.abs() > 1e-4 { self.expr_st } else { 0.0 };
+        if bent != self.tuned_st {
+            self.tuned_st = bent;
+            self.tune_wires();
+        }
         self.glide_wires();
         {
             // TENSION: a loud body bends its own pitch sharp and
@@ -453,7 +489,7 @@ impl Voice for DynamoVoice {
             // Commanded speed = note × matrix displacement × sag ×
             // tension; the rotor's own inertia does the rest.
             let mut hz = self.hz * self.sag_mult;
-            let bend = self.pitch_st + self.tension_st;
+            let bend = self.pitch_st + self.tension_st + self.tuned_st;
             if bend.abs() > 1e-4 {
                 hz *= (bend / 12.0).exp2();
             }
@@ -702,6 +738,11 @@ pub struct Dynamo {
     lfo: ModLfo,
     /// HEAT and the last note played.
     ensemble: Ensemble,
+    /// The player's controllers, and the bend and FORCE last sent to
+    /// the voices.
+    expression: Expression,
+    expr_st: f32,
+    expr_force: f32,
     /// THE SUPPLY: boiler pressure, drained by the ensemble.
     pressure: f32,
     /// The supply's ripple clock (one hum for the whole machine).
@@ -720,12 +761,27 @@ pub struct Dynamo {
     machine_cost: CostTaps,
 }
 
+/// FORCE leaned on by the player: from the knob's `base` up to full
+/// drive at full wheel (or pressure, the harder of the two).
+fn lean(base: f32, expression: &Expression) -> f32 {
+    let lean = expression.mod_wheel.max(expression.pressure) as f32;
+    base + (1.0 - base) * lean
+}
+
+impl Dynamo {
+    fn reset_expression(&mut self) {
+        self.expression.reset();
+        self.expr_st = 0.0;
+        self.expr_force = f32::NAN;
+    }
+}
+
 impl Plugin for Dynamo {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.dynamo.vst3",
-        name: "Stave Dynamo",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.dynamo.vst3",
+        name: "Dynamo",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "The impossible machine: rotor, wires with memory, shared bridge and boiler.",
         features: &[Feature::Instrument, Feature::Synthesizer, Feature::Stereo],
         ..Info::INSTRUMENT
@@ -763,6 +819,9 @@ impl Plugin for Dynamo {
             voicing: Watch::new(),
             lfo: ModLfo::new(ms(833.0), 0xC0FF_EE01),
             ensemble: Ensemble::default(),
+            expression: Expression::new(),
+            expr_st: 0.0,
+            expr_force: f32::NAN,
             pressure: 1.0,
             hum_phase: 0.0,
             global_lags: [0.0; matrix::SLOTS],
@@ -786,6 +845,7 @@ impl Plugin for Dynamo {
         self.global_lags = [0.0; matrix::SLOTS];
         self.bridge_rail.store(0, AtomicOrdering::Relaxed);
         self.voicing.reset();
+        self.reset_expression();
     }
 
     fn reset(&mut self) {
@@ -799,6 +859,7 @@ impl Plugin for Dynamo {
         self.global_lags = [0.0; matrix::SLOTS];
         self.bridge_rail.store(0, AtomicOrdering::Relaxed);
         self.lfo.reset();
+        self.reset_expression();
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
@@ -852,7 +913,8 @@ impl Plugin for Dynamo {
         let mut glags = self.global_lags;
         let gd = matrix::evaluate(&routes, &global_sv, &mut glags);
         self.global_lags = glags;
-        let force = (p.force.value() + gd.force).clamp(0.0, 1.0);
+        let force_base = (p.force.value() + gd.force).clamp(0.0, 1.0);
+        let force = lean(force_base, &self.expression);
         let mass = (p.mass.value() * gd.mass_oct.exp2()).clamp(1.0, 8_000.0);
         let memory = (p.memory.value() + gd.memory).clamp(0.0, 1.0);
         let couple = (p.couple.value() + gd.couple).clamp(0.0, 1.0);
@@ -971,14 +1033,22 @@ impl Plugin for Dynamo {
         let rack = &mut self.rack;
         let mut notes = EventCursor::new(block.events());
         let ensemble = &mut self.ensemble;
+        let (expression, sent_st, sent_force) = (&mut self.expression, &mut self.expr_st, &mut self.expr_force);
+        *sent_force = force;
         self.machine_cost.measure(frames, || block.lanes::<2>().run(|fr| {
             for event in notes.due(fr.index()) {
-                let EventKind::Note(note) = event.kind;
-                let voice = note.voice_event(hz_of_key);
-                if let VoiceEvent::On { hz, velocity, .. } = voice {
+                if let Some(VoiceEvent::On { hz, velocity, .. }) = stave::play(rack, expression, event, hz_of_key) {
                     ensemble.note_on(Hz::new(hz), velocity);
                 }
-                rack.dispatch(voice);
+            }
+            let st = expression.bend_semitones(DEFAULT_BEND_SEMITONES) as f32;
+            let force = lean(force_base, expression);
+            if st != *sent_st || force != *sent_force {
+                (*sent_st, *sent_force) = (st, force);
+                for v in rack.voices_mut() {
+                    v.expr_st_target = st;
+                    v.force = force;
+                }
             }
             let g = db_to_amp(out_ramp.next()) * VOICE_GAIN;
             let (l, r) = rack.tick();

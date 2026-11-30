@@ -24,11 +24,17 @@
 //!   warming up: hit it harder and longer, it drifts);
 //! * SYMP — the OTHER voices' energy bleeding in (sympathetic
 //!   strings; a lone voice hears none).
+//!
+//! EXPRESSION (docs/controls.md): the sustain pedal holds released
+//! notes; pitch bend moves every voice ±2 semitones; the mod wheel is
+//! VIBRATO depth (a 5.5 Hz sine, ±[`VIBRATO_ST`] at full wheel) and
+//! aftertouch digs the same vibrato in (the deeper of the two wins).
 
 use stave::dsp::{
     hz_of_key, mod_lfo_rate, rise, standard_sources, sympathy, Adsr, AdsrConfig, Ensemble, ModLfo,
     ModLfoShape, NoteSources, Osc, Steal, Voice, VoiceEvent, VoiceRack, Waveform,
 };
+use stave::expression::DEFAULT_BEND_SEMITONES;
 use stave::prelude::*;
 
 use crate::params::{ChimeParams, LfoTrig, Shape};
@@ -40,6 +46,11 @@ const MAX_VOICES: usize = 16;
 /// dBFS BEFORE the output trim (the validation suite's param_sweep
 /// caught the unscaled sum at +37 dBFS with the trim maxed).
 const VOICE_GAIN: f32 = 0.25;
+
+/// Full-wheel vibrato depth, semitones either side (±50 cents).
+pub const VIBRATO_ST: f32 = 0.5;
+/// The vibrato's rate: a player's, not an LFO knob's.
+const VIBRATO_HZ: f32 = 5.5;
 
 mod matrix;
 use matrix::Routes;
@@ -59,6 +70,12 @@ pub struct ChimeVoice {
     level_db_target: f32,
     pitch_st: f32,
     level_db: f32,
+    /// The player's displacement (bend + vibrato, semitones): target
+    /// per frame from the engine, glided like the matrix's; and the
+    /// total displacement the oscillator was last tuned to.
+    expr_st_target: f32,
+    expr_st: f32,
+    tuned_st: f32,
     glide: f32,
     /// Base envelope knobs (the mod scales DECAY from these).
     base_env: AdsrConfig,
@@ -78,6 +95,9 @@ impl ChimeVoice {
             level_db_target: 0.0,
             pitch_st: 0.0,
             level_db: 0.0,
+            expr_st_target: 0.0,
+            expr_st: 0.0,
+            tuned_st: 0.0,
             glide: 1.0,
             base_env: AdsrConfig {
                 attack_ms: 5.0,
@@ -149,10 +169,14 @@ impl Voice for ChimeVoice {
         self.level_db = 0.0;
         self.pitch_st_target = 0.0;
         self.level_db_target = 0.0;
+        self.expr_st_target = 0.0;
+        self.expr_st = 0.0;
+        self.tuned_st = 0.0;
     }
     fn note_on(&mut self, hz: f32, velocity: f32) {
         self.hz = hz;
         self.osc.set_frequency(Hz::new(hz));
+        self.tuned_st = 0.0;
         self.osc.reset(); // same attack every time: reproducible by construction
         self.env.gate_on();
         self.sources.note_on(Hz::new(hz), velocity);
@@ -176,8 +200,12 @@ impl Voice for ChimeVoice {
         // the modulation).
         self.pitch_st += self.glide * (self.pitch_st_target - self.pitch_st);
         self.level_db += self.glide * (self.level_db_target - self.level_db);
-        if self.pitch_st.abs() > 1e-4 {
-            self.osc.set_frequency(hz(self.hz * (self.pitch_st / 12.0).exp2()));
+        self.expr_st += self.glide * (self.expr_st_target - self.expr_st);
+        let st = self.pitch_st + self.expr_st;
+        let st = if st.abs() > 1e-4 { st } else { 0.0 };
+        if st != self.tuned_st {
+            self.osc.set_frequency(hz(self.hz * (st / 12.0).exp2()));
+            self.tuned_st = st;
         }
         let g = if self.level_db.abs() > 1e-4 {
             db_to_amp(self.level_db)
@@ -221,6 +249,11 @@ pub struct Chime {
     lfo: ModLfo,
     /// HEAT and the last note played, for the rings.
     ensemble: Ensemble,
+    /// The player's controllers (sustain, bend, wheel, pressure), the
+    /// vibrato's phase, and the displacement last sent to the voices.
+    expression: Expression,
+    vibrato_phase: f32,
+    expr_st: f32,
     /// The rings' feed: per-slot live SOURCE values, as
     /// DECLARED taps. Per-voice sources publish the most
     /// recent note's value — the ring dances to what you just
@@ -236,10 +269,10 @@ pub struct Chime {
 
 impl Plugin for Chime {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.chime.vst3",
-        name: "Stave Chime",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.chime.vst3",
+        name: "Chime",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "A polyphonic sine/saw synth.",
         features: &[Feature::Instrument, Feature::Synthesizer, Feature::Stereo],
         ..Info::INSTRUMENT
@@ -264,6 +297,9 @@ impl Plugin for Chime {
             voicing: Watch::new(),
             lfo: ModLfo::new(ms(833.0), 0xC0FF_EE01),
             ensemble: Ensemble::default(),
+            expression: Expression::new(),
+            vibrato_phase: 0.0,
+            expr_st: 0.0,
             taps: ChimeTaps::new(telemetry),
             matrix_cost: CostTaps::new(telemetry, cost_tap_ids!("matrix")),
             voices_cost: CostTaps::new(telemetry, cost_tap_ids!("voices")),
@@ -279,10 +315,14 @@ impl Plugin for Chime {
         self.voices_cost.prepare(env.sample_rate);
         self.ensemble.reset();
         self.voicing.reset();
+        self.reset();
     }
 
     fn reset(&mut self) {
         self.rack.reset();
+        self.expression.reset();
+        self.vibrato_phase = 0.0;
+        self.expr_st = 0.0;
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
@@ -372,14 +412,29 @@ impl Plugin for Chime {
         let rack = &mut self.rack;
         let mut notes = EventCursor::new(block.events());
         let ensemble = &mut self.ensemble;
+        let (expression, vibrato_phase, expr_st) = (&mut self.expression, &mut self.vibrato_phase, &mut self.expr_st);
+        let vibrato_inc = core::f32::consts::TAU * VIBRATO_HZ / self.sample_rate;
         self.voices_cost.measure(frames, || block.lanes::<2>().run(|fr| {
             for event in notes.due(fr.index()) {
-                let EventKind::Note(note) = event.kind;
-                let voice = note.voice_event(hz_of_key);
-                if let VoiceEvent::On { hz, velocity, .. } = voice {
+                if let Some(VoiceEvent::On { hz, velocity, .. }) = stave::play(rack, expression, event, hz_of_key) {
                     ensemble.note_on(Hz::new(hz), velocity);
                 }
-                rack.dispatch(voice);
+            }
+            // The player's pitch: the bend, and the wheel's (or the
+            // pressure's) vibrato on top.
+            let depth = expression.mod_wheel.max(expression.pressure) as f32;
+            let vibrato = if depth > 0.0 {
+                *vibrato_phase = (*vibrato_phase + vibrato_inc) % core::f32::consts::TAU;
+                depth * VIBRATO_ST * vibrato_phase.sin()
+            } else {
+                0.0
+            };
+            let st = expression.bend_semitones(DEFAULT_BEND_SEMITONES) as f32 + vibrato;
+            if st != *expr_st {
+                *expr_st = st;
+                for v in rack.voices_mut() {
+                    v.expr_st_target = st;
+                }
             }
             let g = db_to_amp(output.next()) * VOICE_GAIN;
             let (l, r) = rack.tick();
