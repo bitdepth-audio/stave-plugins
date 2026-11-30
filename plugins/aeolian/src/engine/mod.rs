@@ -77,10 +77,10 @@ pub struct Aeolian {
 
 impl Plugin for Aeolian {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.aeolian.vst3",
-        name: "Stave Aeolian",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.aeolian.vst3",
+        name: "Aeolian",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "A sympathetic string harp: twelve voices that ring with what you play.",
         features: &[Feature::AudioEffect, Feature::Filter, Feature::Stereo],
         ..Info::EFFECT

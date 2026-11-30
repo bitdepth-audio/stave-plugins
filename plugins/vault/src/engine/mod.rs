@@ -190,11 +190,11 @@ pub struct Vault {
 
 impl Plugin for Vault {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.vault.vst3",
-        name: "Stave Vault",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
-        description: "Stave Vault — a place, not an algorithm.",
+        id: "audio.bitdepth.vault.vst3",
+        name: "Vault",
+        vendor: "Bitdepth Audio",
+        url: "",
+        description: "Vault — a place, not an algorithm.",
         features: &[Feature::AudioEffect, Feature::Stereo],
         ..Info::EFFECT
     };

@@ -78,10 +78,10 @@ pub struct Saga {
 
 impl Plugin for Saga {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.saga.vst3",
-        name: "Stave Saga",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.saga.vst3",
+        name: "Saga",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Reverse delays and reverbs in series, on a clock you can pull.",
         features: &[Feature::AudioEffect, Feature::Reverb, Feature::Delay, Feature::Stereo],
         ..Info::EFFECT

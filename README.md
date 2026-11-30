@@ -15,28 +15,35 @@ Steinberg VST3 validator and clap-validator
 
 | plugin | category | what it is |
 |---|---|---|
-| Stave Forge | distortion | amp-topology saturation: two clipping stages with interstage memory, slew grit, iron hysteresis |
-| Stave Multiband | dynamics | 3-band compressor with Linkwitz-Riley crossover and external sidechain |
-| Stave Smear | resonator | Sympathetic Garden — self-tuning resonator field; smear blooms across pitches |
-| Stave Eddy | delay | a feedback delay whose read head breathes: four feedback laws, an in-loop diffusion field |
+| Forge | distortion | amp-topology saturation: two clipping stages with interstage memory, slew grit, iron hysteresis |
+| Multiband | dynamics | 3-band compressor with Linkwitz-Riley crossover and external sidechain |
+| Smear | resonator | Sympathetic Garden — self-tuning resonator field; smear blooms across pitches |
+| Eddy | delay | a feedback delay whose read head breathes: four feedback laws, an in-loop diffusion field |
 
 **In development** — usable, still moving:
 
 | plugin | category | what it is |
 |---|---|---|
-| Stave Saga | reverse / reverb | two time machines in series (reverse delays and reverbs) on a 32 kHz clock you can pull; see plugins/saga/docs/design.md |
-| Stave Heirloom | reverse / lo-fi | Saga's reverse machines played back off a worn record: platter wobble and a generation-loss wear stage |
-| Stave Ribbon | delay | an impossible tape echo: a tape loop modelled in tape coordinates, and an ERASE knob you can turn down |
-| Stave Vault | reverb | a synthesized room (live image-source early field) into a nonlinear Hadamard FDN tank |
-| Stave Engram | reverb | a reverb with associative memory: attention over remembered grains of your playing shapes the tail |
-| Stave Revenant | generative | an echo-state network that learns your playing online and keeps playing when you stop |
-| Stave Aeolian | resonator | a sympathetic string harp: twelve plucked-string voices that ring with what you play |
-| Stave Anvil | amp | a multiband metalcore amp head: parallel triode cascades, push-pull power, per-band saturation |
-| Stave Halo | amp | a high-headroom clean amp whose attack can stay cleaner than its sustain |
-| Stave Tolex | cabinet | a guitar cabinet built, not sampled: speaker motor, cone, box and air as a physical model |
-| Stave Dynamo | synth | a physical-modelling synth built from machinery that never existed |
-| Stave Opal | synth | a 4-operator FM synth |
-| Stave Chime | synth | a polyphonic sine/saw synth with a modulation matrix |
+| Saga | reverse / reverb | two time machines in series (reverse delays and reverbs) on a 32 kHz clock you can pull; see plugins/saga/docs/design.md |
+| Heirloom | reverse / lo-fi | Saga's reverse machines played back off a worn record: platter wobble and a generation-loss wear stage |
+| Ribbon | delay | an impossible tape echo: a tape loop modelled in tape coordinates, and an ERASE knob you can turn down |
+| Worldline | time warp | a time warp you draw: sixteen steps of speed and jump set where in the past a granular playhead sits; DOPPLER runs from time stretch to tape |
+| Undertow | bass | a pitch-tracking sub divided out of the input's own fundamental: in tune through bends, zero latency, exact-ratio intervals, a tube, a note-following bell |
+| Lodestone | distortion | magnetic distortion: the wave is a ball on a spring over a floor of magnet wells; it sticks, tears free and rings, so slow waves step, quiet tails hold and loud notes rip (8× oversampled) |
+| Meridian | utility | pan and stereo image: drag the sound between two speakers and pull its ends to set its width; pan laws, stereo pan or balance, time panning, mono-below and a vectorscope |
+| Contour | eq | dynamic EQ with resonance control: draggable bands with per-band dynamics and M/S, plus an adaptive suppressor that finds and tames ringing peaks |
+| Shiver | modulation | tremolo in many flavours: amplitude, bias (tube-style), harmonic (split-band), pan, and stranger ones; tempo-synced |
+| Lucid | eq | automatic perception-driven mastering EQ: a hearing model finds what is masked and what dominates and steers a zero-latency 40-band EQ to recover and tame, with a plain-words readout |
+| Vault | reverb | a synthesized room (live image-source early field) into a nonlinear Hadamard FDN tank |
+| Engram | reverb | a reverb with associative memory: attention over remembered grains of your playing shapes the tail |
+| Revenant | generative | an echo-state network that learns your playing online and keeps playing when you stop |
+| Aeolian | resonator | a sympathetic string harp: twelve plucked-string voices that ring with what you play |
+| Anvil | amp | a multiband metalcore amp head: parallel triode cascades, push-pull power, per-band saturation |
+| Halo | amp | a high-headroom clean amp whose attack can stay cleaner than its sustain |
+| Tolex | cabinet | a guitar cabinet built, not sampled: speaker motor, cone, box and air as a physical model |
+| Dynamo | synth | a physical-modelling synth built from machinery that never existed |
+| Opal | synth | a 4-operator FM synth |
+| Chime | synth | a polyphonic sine/saw synth with a modulation matrix |
 
 `conformance/` holds the cross-plugin suites: plugin engines measured
 against the framework's alias, zipper, invariance and preset contracts.

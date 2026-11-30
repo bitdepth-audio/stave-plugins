@@ -77,10 +77,10 @@ fn soft_clip(x: f32) -> f32 {
 
 impl Plugin for Smear {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.smear.vst3",
-        name: "Stave Smear",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.smear.vst3",
+        name: "Smear",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Sympathetic Garden — self-tuning resonator field; smear blooms across pitches.",
         features: &[Feature::AudioEffect, Feature::Reverb, Feature::Stereo],
         ..Info::EFFECT

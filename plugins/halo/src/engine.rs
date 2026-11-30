@@ -205,10 +205,10 @@ impl Amplifier {
 
 impl Plugin for Halo {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.halo.vst3",
-        name: "Stave Halo",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.halo.vst3",
+        name: "Halo",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "The impossible high-headroom clean amplifier.",
         features: &[Feature::AudioEffect, Feature::Stereo],
         ..Info::EFFECT

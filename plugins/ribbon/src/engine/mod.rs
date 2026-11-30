@@ -113,10 +113,10 @@ pub struct Ribbon {
 
 impl Plugin for Ribbon {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.ribbon.vst3",
-        name: "Stave Ribbon",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.ribbon.vst3",
+        name: "Ribbon",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "An impossible tape echo: a real loop, an erase head you can turn down.",
         features: &[Feature::AudioEffect, Feature::Delay, Feature::Reverb, Feature::Stereo],
         ..Info::EFFECT

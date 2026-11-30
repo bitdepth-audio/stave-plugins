@@ -76,10 +76,10 @@ pub struct Forge {
 
 impl Plugin for Forge {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.forge.vst3",
-        name: "Stave Forge",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.forge.vst3",
+        name: "Forge",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Amp-topology saturation: discrete characters, stacks, voices and memory.",
         features: &[Feature::AudioEffect, Feature::Distortion, Feature::Stereo],
         ..Info::EFFECT

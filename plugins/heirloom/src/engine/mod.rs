@@ -111,10 +111,10 @@ pub struct Heirloom {
 
 impl Plugin for Heirloom {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.heirloom.vst3",
-        name: "Stave Heirloom",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.heirloom.vst3",
+        name: "Heirloom",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Reverse machines played back off a worn record.",
         features: &[Feature::AudioEffect, Feature::Reverb, Feature::Delay, Feature::Stereo],
         ..Info::EFFECT

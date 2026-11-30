@@ -331,10 +331,10 @@ impl Engram {
 
 impl Plugin for Engram {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.engram.vst3",
-        name: "Stave Engram",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.engram.vst3",
+        name: "Engram",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "A reverb whose room is a neural network that remembers what you played.",
         features: &[Feature::AudioEffect, Feature::Reverb, Feature::Stereo],
         ..Info::EFFECT
