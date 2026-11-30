@@ -20,6 +20,7 @@ members = [
     "plugins/vault",
     "plugins/multiband-comp/profile",
     "conformance",
+    "plugins/alnico",
 ]
 
 [workspace.package]

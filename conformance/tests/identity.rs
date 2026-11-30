@@ -23,6 +23,7 @@ macro_rules! identities {
 }
 
 identities! {
+    alnico = stave_alnico_vst3::Alnico, "audio.bitdepth.alnico.vst3", "63188015006256FD2328F23ADFDC95BF", "42EC9CDF0628F2904AD8878A70737CD8";
     aeolian = stave_aeolian_vst3::Aeolian, "com.ryanbahan.stave.aeolian.vst3", "1109FB578C770B3FDE422D024153C104", "88E6EFD3F14BF1D72EADEF5823F72554";
     anvil = stave_anvil_vst3::Anvil, "com.ryanbahan.stave.anvil.vst3", "5A908C8884EC0CD91727EBCC38EB1EFE", "E2F5272C4B153E7CB777CA1096D452A6";
     chime = stave_chime_vst3::Chime, "com.ryanbahan.stave.chime.vst3", "3E92B7C14A5D4E88B1F0A6D222810001", "3E92B7C14A5D4E88B1F0A6D222810002";

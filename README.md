@@ -34,6 +34,7 @@ Steinberg VST3 validator and clap-validator
 | Stave Anvil | amp | a multiband metalcore amp head: parallel triode cascades, push-pull power, per-band saturation |
 | Stave Halo | amp | a high-headroom clean amp whose attack can stay cleaner than its sustain |
 | Stave Tolex | cabinet | a guitar cabinet built, not sampled: speaker motor, cone, box and air as a physical model |
+| Alnico | instrument | a DI electric guitar and bass, physically modelled: waveguide strings on a real fretboard, a magnetic pickup and its circuit; dry, for Anvil/Halo + Tolex |
 | Stave Dynamo | synth | a physical-modelling synth built from machinery that never existed |
 | Stave Opal | synth | a 4-operator FM synth |
 | Stave Chime | synth | a polyphonic sine/saw synth with a modulation matrix |

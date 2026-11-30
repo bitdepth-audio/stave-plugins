@@ -447,6 +447,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "stave-alnico-vst3"
+version = "0.0.1"
+dependencies = [
+ "stave",
+ "stave-anvil-vst3",
+ "stave-halo-vst3",
+ "stave-host",
+ "stave-measure",
+ "stave-test",
+ "stave-tolex-vst3",
+]
+
+[[package]]
 name = "stave-anvil-vst3"
 version = "0.0.1"
 dependencies = [
@@ -639,6 +652,7 @@ version = "0.0.1"
 dependencies = [
  "stave",
  "stave-aeolian-vst3",
+ "stave-alnico-vst3",
  "stave-anvil-vst3",
  "stave-chime-vst3",
  "stave-dsp",
