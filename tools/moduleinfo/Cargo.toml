@@ -1,0 +1,21 @@
+[package]
+name = "stave-moduleinfo"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Writes a VST3 bundle's Contents/Resources/moduleinfo.json from the classes its factory declares, so hosts learn a plugin's name, vendor and kind (instrument or effect) without loading it."
+publish = false
+
+[[bin]]
+name = "stave-moduleinfo"
+path = "src/main.rs"
+
+[dependencies]
+stave-host.workspace = true
+serde_json = "1"
+
+[lints]
+workspace = true

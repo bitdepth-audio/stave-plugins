@@ -24,6 +24,7 @@ members = [
     "plugins/splinter",
     "crates/samplecore",
     "plugins/alnico",
+    "tools/moduleinfo",
 ]
 
 [workspace.package]
