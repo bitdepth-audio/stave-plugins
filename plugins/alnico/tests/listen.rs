@@ -233,10 +233,18 @@ fn audition() {
     write("bass-line-pick", &bass_pick);
 
     // Through the rigs (both with their load-time defaults).
-    let rig = |x: &[f32]| through::<stave_tolex_vst3::Tolex>(&[], &through::<stave_anvil_vst3::Anvil>(&[], x));
+    // Rig renders are normalised to −1 dBFS peak (the heads' own output
+    // levels run hot; the WAVs are for listening).
+    let norm = |mut x: Vec<f32>| {
+        let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs())).max(1e-9);
+        let g = 0.891 / peak;
+        x.iter_mut().for_each(|v| *v *= g);
+        x
+    };
+    let rig = |x: &[f32]| norm(through::<stave_tolex_vst3::Tolex>(&[], &through::<stave_anvil_vst3::Anvil>(&[], x)));
     write("guitar-chugs-dropc-anvil-tolex", &rig(&chugs_out));
     write("guitar-riff-anvil-tolex", &rig(&riff_out));
-    let clean = |x: &[f32]| through::<stave_tolex_vst3::Tolex>(&[], &through::<stave_halo_vst3::Halo>(&[], x));
+    let clean = |x: &[f32]| norm(through::<stave_tolex_vst3::Tolex>(&[], &through::<stave_halo_vst3::Halo>(&[], x)));
     write("guitar-chords-halo-tolex", &clean(&chords_out));
     write("guitar-riff-halo-tolex", &clean(&riff_out));
 }

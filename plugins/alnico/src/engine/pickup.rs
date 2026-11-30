@@ -97,76 +97,93 @@ impl Circuit {
     }
 }
 
-/// The circuit as a digital third-order filter (transposed direct form
-/// II, f64).
+/// The circuit as a digital filter that can move while it plays: the
+/// cubic denominator factored into its real pole and a resonant pair,
+/// run as a topology-preserving one-pole and state-variable filter
+/// (Zavalishin, *The Art of VA Filter Design*), each prewarped at its
+/// own corner. Retuning it mid-note (tone, cable) changes coefficients
+/// without disturbing its states, so it glides instead of clicking.
 #[derive(Clone, Debug, Default)]
 pub struct CircuitFilter {
-    b: [f64; 4],
-    a: [f64; 4],
-    s: [f64; 3],
+    /// One-pole: `g/(1 + g)`, bypassed past Nyquist.
+    g1: f64,
+    one_pole: bool,
+    s1: f64,
+    /// SVF: `g`, `2ζ`, and the LP/BP mix of the numerator.
+    g: f64,
+    k: f64,
+    lp: f64,
+    bp: f64,
+    ic1: f64,
+    ic2: f64,
 }
 
 impl CircuitFilter {
-    /// Bilinear transform of `circuit` at `fs`, prewarped at its
-    /// resonance.
+    /// Design from `circuit` at `fs`.
     pub fn design(&mut self, circuit: &Circuit, fs: f64) {
         let (num, den) = circuit.analog();
-        let f0 = circuit.resonance().min(0.45 * fs);
-        let w0 = core::f64::consts::TAU * f0;
-        let k = w0 / (w0 / (2.0 * fs)).tan();
-        // s^m (1 + z⁻¹)³ → K^m (1 − z⁻¹)^m (1 + z⁻¹)^(3−m)
-        let poly = |m: usize| -> [f64; 4] {
-            let mut p = [1.0, 0.0, 0.0, 0.0];
-            let mut len = 1;
-            let mul = |p: &mut [f64; 4], len: &mut usize, sign: f64| {
-                let mut q = [0.0; 4];
-                for i in 0..*len {
-                    q[i] += p[i];
-                    q[i + 1] += sign * p[i];
-                }
-                *p = q;
-                *len += 1;
-            };
-            for _ in 0..m {
-                mul(&mut p, &mut len, -1.0);
-            }
-            for _ in m..3 {
-                mul(&mut p, &mut len, 1.0);
-            }
-            let km = k.powi(m as i32);
-            p.map(|x| x * km)
-        };
-        let mut b = [0.0; 4];
-        let mut a = [0.0; 4];
-        for m in 0..4 {
-            let pm = poly(m);
-            for i in 0..4 {
-                b[i] += num[m] * pm[i];
-                a[i] += den[m] * pm[i];
+        let [a0, a1, a2, a3] = den;
+        let tau = num[1];
+        let nyq = core::f64::consts::PI * fs * 0.98;
+        // The real root −r of a3 s³ + a2 s² + a1 s + a0 (Newton from
+        // below the Cauchy bound; every coefficient is positive, so the
+        // root is negative).
+        let poly = |s: f64| ((a3 * s + a2) * s + a1) * s + a0;
+        let dpoly = |s: f64| (3.0 * a3 * s + 2.0 * a2) * s + a1;
+        let mut x = -(1.0 + (a0.abs().max(a1.abs()).max(a2.abs()) / a3.max(1e-300)));
+        for _ in 0..200 {
+            let step = poly(x) / dpoly(x);
+            x -= step;
+            if step.abs() < 1e-9 * x.abs() {
+                break;
             }
         }
-        let a0 = a[0];
-        self.b = b.map(|x| x / a0);
-        self.a = a.map(|x| x / a0);
+        let r = -x;
+        // D = a3 (s + r)(s² + q1 s + q0)
+        let q1 = a2 / a3 - r;
+        let q0 = a0 / (a3 * r);
+        let w0 = q0.sqrt();
+        // H = [r/(s + r)] · (1/(a3 r)) · (LP/q0 + τ·BP/w0)
+        let scale = 1.0 / (a3 * r);
+        self.lp = scale / q0;
+        self.bp = scale * tau / w0;
+        self.k = q1 / w0;
+        self.g = (w0.min(nyq) / (2.0 * fs)).tan();
+        self.one_pole = r < nyq;
+        let g1 = (r.min(nyq) / (2.0 * fs)).tan();
+        self.g1 = g1 / (1.0 + g1);
     }
 
     pub fn reset(&mut self) {
-        self.s = [0.0; 3];
+        self.s1 = 0.0;
+        self.ic1 = 0.0;
+        self.ic2 = 0.0;
     }
 
     /// Whether the state has rung down to nothing.
     pub fn quiet(&self) -> bool {
-        self.s.iter().all(|x| x.abs() < 1e-12)
+        self.s1.abs() < 1e-12 && self.ic1.abs() < 1e-12 && self.ic2.abs() < 1e-12
     }
 
     #[inline]
     pub fn tick(&mut self, x: f32) -> f32 {
-        let x = f64::from(x);
-        let y = self.b[0] * x + self.s[0];
-        self.s[0] = self.b[1] * x - self.a[1] * y + self.s[1];
-        self.s[1] = self.b[2] * x - self.a[2] * y + self.s[2];
-        self.s[2] = self.b[3] * x - self.a[3] * y;
-        y as f32
+        let mut x = f64::from(x);
+        if self.one_pole {
+            let v = (x - self.s1) * self.g1;
+            let y = v + self.s1;
+            self.s1 = y + v;
+            x = y;
+        }
+        let (g, k) = (self.g, self.k);
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        let a2 = g * a1;
+        let a3 = g * a2;
+        let v3 = x - self.ic2;
+        let v1 = a1 * self.ic1 + a2 * v3;
+        let v2 = self.ic2 + a2 * self.ic1 + a3 * v3;
+        self.ic1 = 2.0 * v1 - self.ic1;
+        self.ic2 = 2.0 * v2 - self.ic2;
+        (self.lp * v2 + self.bp * v1) as f32
     }
 }
 
