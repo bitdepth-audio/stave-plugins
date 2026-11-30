@@ -20,6 +20,15 @@ members = [
     "plugins/vault",
     "plugins/multiband-comp/profile",
     "conformance",
+    "plugins/worldline",
+    "plugins/undertow",
+    "plugins/lodestone",
+    "plugins/meridian",
+    "plugins/contour",
+    "plugins/lucid",
+    "plugins/shiver",
+    "plugins/ballast",
+    "plugins/replica",
 ]
 
 [workspace.package]
