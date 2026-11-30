@@ -39,6 +39,10 @@ pub(super) struct Voice {
     pub(super) pending: Option<Pending>,
     /// The last pick's velocity (legato notes inherit it).
     pub(super) velocity: f32,
+    /// When this string was last picked (samples), and whether that
+    /// pick was an upstroke (fast picking alternates).
+    pub(super) picked_at: u64,
+    pub(super) up: bool,
 }
 
 impl Voice {
@@ -59,6 +63,8 @@ impl Voice {
             last_flux: [0.0; 2],
             pending: None,
             velocity: 0.0,
+            picked_at: 0,
+            up: false,
         }
     }
 

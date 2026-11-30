@@ -51,12 +51,15 @@ pub struct Build {
     /// The magnetic nonlinearity's reach at full velocity: string
     /// displacement over pole distance.
     pub reach: f32,
+    /// Output scaling: a bass's heavier strings and hotter pickups put
+    /// more voltage into the DI.
+    pub level: f32,
 }
 
 // Decay targets are the defaults the reference comparison tunes
 // (plugins/alnico/docs/reference.md): the fundamentals of an electric
-// guitar's wound strings ring for many seconds; the 2 kHz region of a
-// new set is gone in about a second and a half.
+// guitar's wound strings ring for tens of seconds (~2–3 dB/s); the
+// 1–3 kHz region of a new set falls at ~15–35 dB/s.
 const GUITAR_STRINGS: [StringSpec; 6] = [
     StringSpec { open_key: 40, b_open: 1.3e-4, t60_low: 30.0, t60_high: 3.2, wound: true },
     StringSpec { open_key: 45, b_open: 9.0e-5, t60_low: 28.0, t60_high: 3.2, wound: true },
@@ -67,18 +70,18 @@ const GUITAR_STRINGS: [StringSpec; 6] = [
 ];
 
 const BASS4_STRINGS: [StringSpec; 4] = [
-    StringSpec { open_key: 28, b_open: 2.1e-4, t60_low: 20.0, t60_high: 1.3, wound: true },
-    StringSpec { open_key: 33, b_open: 1.8e-4, t60_low: 18.0, t60_high: 1.3, wound: true },
-    StringSpec { open_key: 38, b_open: 1.5e-4, t60_low: 15.0, t60_high: 1.3, wound: true },
-    StringSpec { open_key: 43, b_open: 1.3e-4, t60_low: 12.0, t60_high: 1.3, wound: true },
+    StringSpec { open_key: 28, b_open: 2.1e-4, t60_low: 20.0, t60_high: 1.8, wound: true },
+    StringSpec { open_key: 33, b_open: 1.8e-4, t60_low: 18.0, t60_high: 1.8, wound: true },
+    StringSpec { open_key: 38, b_open: 1.5e-4, t60_low: 15.0, t60_high: 1.8, wound: true },
+    StringSpec { open_key: 43, b_open: 1.3e-4, t60_low: 12.0, t60_high: 1.8, wound: true },
 ];
 
 const BASS5_STRINGS: [StringSpec; 5] = [
-    StringSpec { open_key: 23, b_open: 3.2e-4, t60_low: 20.0, t60_high: 1.2, wound: true },
-    StringSpec { open_key: 28, b_open: 2.1e-4, t60_low: 20.0, t60_high: 1.3, wound: true },
-    StringSpec { open_key: 33, b_open: 1.8e-4, t60_low: 18.0, t60_high: 1.3, wound: true },
-    StringSpec { open_key: 38, b_open: 1.5e-4, t60_low: 15.0, t60_high: 1.3, wound: true },
-    StringSpec { open_key: 43, b_open: 1.3e-4, t60_low: 12.0, t60_high: 1.3, wound: true },
+    StringSpec { open_key: 23, b_open: 3.2e-4, t60_low: 20.0, t60_high: 1.6, wound: true },
+    StringSpec { open_key: 28, b_open: 2.1e-4, t60_low: 20.0, t60_high: 1.8, wound: true },
+    StringSpec { open_key: 33, b_open: 1.8e-4, t60_low: 18.0, t60_high: 1.8, wound: true },
+    StringSpec { open_key: 38, b_open: 1.5e-4, t60_low: 15.0, t60_high: 1.8, wound: true },
+    StringSpec { open_key: 43, b_open: 1.3e-4, t60_low: 12.0, t60_high: 1.8, wound: true },
 ];
 
 /// A Strat-like single coil (2.4 H, 6 kΩ, 250 k pots, 22 nF tone cap)
@@ -103,6 +106,7 @@ pub const GUITAR: Build = Build {
     humbucker: GUITAR_HUMBUCKER,
     attack_glide_cents: 7.0,
     reach: 0.22,
+    level: 1.0,
 };
 
 pub const BASS4: Build = Build {
@@ -115,6 +119,7 @@ pub const BASS4: Build = Build {
     humbucker: BASS_HUMBUCKER,
     attack_glide_cents: 12.0,
     reach: 0.25,
+    level: 6.0,
 };
 
 pub const BASS5: Build = Build { strings: &BASS5_STRINGS, ..BASS4 };

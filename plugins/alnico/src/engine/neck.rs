@@ -23,16 +23,16 @@ const VIBRATO_HZ: f32 = 5.5;
 const VIBRATO_ST: f32 = 0.6;
 /// Notes struck within this of each other are one chord (strummed).
 const CHORD_WINDOW_S: f64 = 0.03;
-/// Volts to full scale: a fortissimo bridge-humbucker pick on the low
-/// string peaks near −6 dBFS, a mezzo-forte one near −16.
-const OUT_GAIN: f32 = 8.0;
+/// Volts to full scale: a mezzo-forte bridge-humbucker pick on the low
+/// string peaks near −18 dBFS, a hard six-string strum near 0.
+const OUT_GAIN: f32 = 3.5;
 /// A string below this (displacement, pluck units) and not held is
 /// silent.
 const SILENT: f32 = 2e-6;
 /// A full palm mute leaves the fundamental this T60 (s).
 const MUTED_T60: f64 = 3.5;
 /// Samples between circuit redesigns while tone or cable glide.
-const GLIDE_EVERY: u64 = 32;
+const GLIDE_EVERY: u64 = 8;
 
 /// Everything the knobs decide, read once a block.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -233,16 +233,25 @@ impl Neck {
         let wound = build.strings[s].wound;
         let r: [f32; 6] = core::array::from_fn(|_| self.rand());
         let vib_len = build.scale_mm * (-f64::from(fret) / 12.0).exp2();
-        let beta = ((pluck_mm / vib_len) as f32 * (1.0 + 0.12 * vary * r[0])).clamp(0.02, 0.5);
+        let beta = ((pluck_mm / vib_len) as f32 * (1.0 + 0.4 * vary * r[0])).clamp(0.02, 0.5);
         let v = velocity.clamp(0.0, 1.0);
-        let amplitude = (0.1 + 0.9 * v.powf(1.3)) * (0.17 * vary * r[1]).exp() * (1.0 - 0.35 * mute);
+        let amplitude = (0.1 + 0.9 * v.powf(1.3)) * (0.45 * vary * r[1]).exp() * (1.0 - 0.15 * mute);
         let period = (self.fs / self.voices[s].hz) as f32;
         let contact_mm = if finger { 16.0 } else { 3.2 - 2.4 * bite };
         let spatial = contact_mm / vib_len as f32 * period * 0.5;
         let release_s = if finger { 0.0018 * (2.0 - 1.6 * v) } else { (0.0009 - 0.0008 * bite) * (2.6 - 2.5 * v) };
-        let width = (spatial + release_s * self.fs as f32) * (1.0 + 0.2 * vary * r[2]) * (1.0 + 1.5 * mute);
+        let width = (spatial + release_s * self.fs as f32) * (1.2 * vary * r[2]).exp() * (1.0 + 0.8 * mute);
         let angle = if finger { 1.0 } else { 0.55 } + 0.3 * vary * r[3];
         let ringing = self.voices[s].active && self.voices[s].level > 1e-4;
+        // Fast picking alternates down and up: an upstroke meets the
+        // string from the other side, a little lighter and nearer the
+        // bridge's edge of the pick.
+        let up = !finger
+            && !self.voices[s].up
+            && self.voices[s].picked_at > 0
+            && self.now.saturating_sub(self.voices[s].picked_at) < (0.3 * self.fs) as u64;
+        let (beta, amplitude, width) = if up { (beta * 0.85, amplitude * 0.85, width * 0.7) } else { (beta, amplitude, width) };
+        let angle = if up { -angle } else { angle };
         let keep = if ringing { if finger { 0.12 } else { 0.06 } } else { 1.0 };
         let scrape = if wound && !finger { 0.05 * v * (0.3 + bite) * (1.0 + 0.5 * vary * r[4]) } else { 0.0 };
         let glide = build.attack_glide_cents * v * v * (1.0 + 0.3 * vary * r[5]);
@@ -251,6 +260,8 @@ impl Neck {
         voice.attack_cents = glide;
         voice.active = true;
         voice.velocity = v;
+        voice.picked_at = self.now.max(1);
+        voice.up = up;
         self.settle(s);
     }
 
@@ -668,7 +679,7 @@ impl Neck {
             1.0 - (-1.0 / (0.005 * fs)).exp(),
             (-1.0 / (0.06 * fs)).exp(),
         );
-        let y = self.circuit.tick(emf * 48_000.0 / fs * OUT_GAIN);
+        let y = self.circuit.tick(emf * 48_000.0 / fs * OUT_GAIN * build.level);
         let sounding = self.voices[..n].iter().any(|v| v.active || v.pending.is_some());
         if !sounding && self.circuit.quiet() {
             self.circuit.reset();
