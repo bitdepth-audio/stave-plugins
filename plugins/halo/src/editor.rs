@@ -1,48 +1,58 @@
 //! The halo face — the whole window, a pure function of params. A
-//! high-headroom clean head: cream tolex with dark piping, a silver
-//! grille band with the gold badge, and a brushed-silver faceplate with
-//! black skirted knobs. The top row is the preamp and the stack
+//! boutique high-headroom clean head: cream tolex with dark piping, an
+//! oatmeal weave grille with the name set in dark metal over an oxblood
+//! rule, and a brushed champagne faceplate with black dome knobs on
+//! numbered dials. The top row is the preamp and the stack
 //! (large); the four headroom controls and the master sit beneath.
 
 use stave::face::photo::hex;
-use stave::face::{CapStyle, Coat, Coverings, Finish, Hardware, Palette};
+use stave::face::{CapStyle, Cloth, Coat, Coverings, Finish, Hardware, Palette, Typography};
 use stave::prelude::*;
 
 use crate::params::HaloParameters;
 
-/// Brushed-silver faceplate, black print and knobs, cream tolex,
-/// silver grille cloth.
+/// Brushed champagne faceplate, near-black print and knobs, oxblood
+/// accent, cream tolex, oatmeal grille.
 fn theme() -> Theme {
-    let ink = Color::rgba(0.10, 0.10, 0.11, 1.0);
+    let ink = Color::rgba(0.11, 0.09, 0.07, 1.0);
+    let base = Theme::graphite();
     Theme {
         name: "halo",
         finish: Finish {
             coat: Coat::Anodized,
-            surface: hex(0xC6C8CA),
-            plate: hex(0xB4B7BA),
-            desk: hex(0x24252A),
+            surface: hex(0xCDBF9E),
+            plate: hex(0xBFB08E),
+            desk: hex(0x1F1D1B),
             radius: 12.0,
         },
         palette: Palette {
             ink,
-            ink_soft: Color::rgba(0.10, 0.10, 0.11, 0.62),
-            accent: Color::rgba(0.70, 0.12, 0.10, 1.0),
-            screen: Color::rgba(0.07, 0.06, 0.06, 1.0),
-            phosphor: Color::rgba(1.0, 0.62, 0.38, 1.0),
+            ink_soft: Color::rgba(0.11, 0.09, 0.07, 0.6),
+            accent: Color::rgba(0.55, 0.10, 0.10, 1.0),
+            screen: Color::rgba(0.07, 0.06, 0.05, 1.0),
+            phosphor: Color::rgba(1.0, 0.70, 0.42, 1.0),
         },
         hardware: Hardware {
             caps: CapStyle::Dome,
-            cap: hex(0x101012),
-            pointer: Color::rgba(0.96, 0.96, 0.96, 1.0),
-            lamp: [1.9, 0.2, 0.1],
+            cap: hex(0x111012),
+            pointer: Color::rgba(0.96, 0.95, 0.92, 1.0),
+            lamp: [1.9, 0.25, 0.12],
         },
         coverings: Coverings {
-            tolex: hex(0xD8C79E),
+            tolex: hex(0xD9C9A0),
             piping: hex(0x2A2018),
-            grille: hex(0x8E8C88),
-            badge: [0.95, 0.80, 0.48],
+            grille: hex(0x9A927F),
+            badge: [0.16, 0.13, 0.11],
         },
-        ..Theme::graphite()
+        // Engraved print: lighter, wider-set legends.
+        typography: Typography {
+            legend: Font::new(Family::Sans, 560).tracking(0.18),
+            legend_size: 9.0,
+            caption: Font::new(Family::Sans, 600).tracking(0.24),
+            caption_size: 7.5,
+            ..base.typography
+        },
+        ..base
     }
 }
 
@@ -63,15 +73,15 @@ pub fn face(p: &HaloParameters) -> Face {
 
     let preamp = section(
         "PREAMP",
-        vec![Knob::new(p.preamp_gain.bind()).large().node()],
+        vec![Knob::new(p.preamp_gain.bind()).large().numbered().node()],
         gap,
     );
     let tone = section(
         "TONE",
         vec![
-            Knob::new(p.bass_tone.bind()).large().node(),
-            Knob::new(p.midrange_tone.bind()).large().node(),
-            Knob::new(p.treble_tone.bind()).large().node(),
+            Knob::new(p.bass_tone.bind()).large().numbered().node(),
+            Knob::new(p.midrange_tone.bind()).large().numbered().node(),
+            Knob::new(p.treble_tone.bind()).large().numbered().node(),
         ],
         gap,
     );
@@ -92,16 +102,16 @@ pub fn face(p: &HaloParameters) -> Face {
     let dynamics = section(
         "DYNAMICS",
         vec![
-            Knob::new(p.headroom.bind()).node(),
-            Knob::new(p.bloom.bind()).node(),
-            Knob::new(p.reserve.bind()).node(),
-            Knob::new(p.response.bind()).node(),
+            Knob::new(p.headroom.bind()).numbered().node(),
+            Knob::new(p.bloom.bind()).numbered().node(),
+            Knob::new(p.reserve.bind()).numbered().node(),
+            Knob::new(p.response.bind()).numbered().node(),
         ],
         gap,
     );
     let master = section(
         "MASTER",
-        vec![Knob::new(p.output_level.bind()).centered().node()],
+        vec![Knob::new(p.output_level.bind()).centered().numbered().node()],
         gap,
     );
     let bottom = row(vec![
@@ -119,7 +129,9 @@ pub fn face(p: &HaloParameters) -> Face {
     Face::new(
         theme,
         Panel::amp_head()
-            .grille(Side::Top, 116.0, Some("Halo"))
+            .grille(Side::Top, 116.0, Some("HALO"))
+            .cloth(Cloth::Weave)
+            .letters()
             .around(body),
     )
 }
