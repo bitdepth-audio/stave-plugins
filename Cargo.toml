@@ -23,6 +23,7 @@ members = [
     "conformance",
     "plugins/splinter",
     "crates/samplecore",
+    "plugins/alnico",
 ]
 
 [workspace.package]
