@@ -973,7 +973,9 @@ impl Plugin for Dynamo {
         let ensemble = &mut self.ensemble;
         self.machine_cost.measure(frames, || block.lanes::<2>().run(|fr| {
             for event in notes.due(fr.index()) {
-                let EventKind::Note(note) = event.kind;
+                // Only notes play a voice; other events (pedals, bends) pass.
+                #[allow(unreachable_patterns)]
+                let note = match event.kind { EventKind::Note(note) => note, _ => continue };
                 let voice = note.voice_event(hz_of_key);
                 if let VoiceEvent::On { hz, velocity, .. } = voice {
                     ensemble.note_on(Hz::new(hz), velocity);
