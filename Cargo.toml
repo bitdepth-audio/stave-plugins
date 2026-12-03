@@ -16,6 +16,7 @@ members = [
     "plugins/ribbon",
     "plugins/saga",
     "plugins/smear",
+    "plugins/streak",
     "plugins/tolex",
     "plugins/vault",
     "plugins/multiband-comp/profile",
