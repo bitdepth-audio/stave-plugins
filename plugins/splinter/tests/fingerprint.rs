@@ -128,6 +128,7 @@ fn renders_are_bit_identical_to_the_blessed_ones() {
         std::fs::write(&path, body).expect("write the fingerprints");
         return;
     }
+    let mut problems = Vec::new();
     for (name, hash) in &now {
         let blessed = text
             .lines()
@@ -137,8 +138,10 @@ fn renders_are_bit_identical_to_the_blessed_ones() {
             })
             .next();
         match blessed {
-            Some(b) => assert_eq!(&b, hash, "{name} render on {target} changed: now {target},{name},{hash}"),
-            None => panic!("no blessed {name} fingerprint for {target}: add the row {target},{name},{hash}"),
+            Some(b) if &b == hash => {}
+            Some(_) => problems.push(format!("{name} render on {target} changed: now {target},{name},{hash}")),
+            None => problems.push(format!("no blessed {name} fingerprint for {target}: add the row {target},{name},{hash}")),
         }
     }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
