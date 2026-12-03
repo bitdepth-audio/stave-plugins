@@ -60,7 +60,7 @@ jobs:
         with:
           path: plugins/splinter/samples/*/*.wav
           key: splinter-samples-${{ hashFiles('plugins/splinter/samples/*.csv', 'plugins/splinter/tools/samples.py') }}
-      - run: scripts/splinter-samples.sh
+      - run: scripts/prepare.sh
       - uses: taiki-e/install-action@v2.90.3
         with: { tool: nextest@0.9.148 }
       - name: This shard's packages
