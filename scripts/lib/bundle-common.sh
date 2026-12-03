@@ -48,6 +48,9 @@ make_bundle() {
   rm -rf "$path"
   mkdir -p "$path/Contents/MacOS" "$path/Contents/Resources"
   cp "$dylib" "$path/Contents/MacOS/${name}"
+  # Strip local symbols with the system strip (Cargo.toml says why not
+  # rustc's), before the bundle is signed below.
+  strip -x "$path/Contents/MacOS/${name}"
   echo "BNDL????" > "$path/Contents/PkgInfo"
   cat > "$path/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

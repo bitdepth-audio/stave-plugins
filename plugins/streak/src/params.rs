@@ -31,8 +31,8 @@ param_enum! {
 
 param_enum! {
     /// SYNC: a tempo-synced window, played back sorted one window late
-    /// (a beat repeat: no latency). LIVE: a short window at a fixed,
-    /// host-compensated latency of 250 ms.
+    /// (a beat repeat). LIVE: a short window, played sorted in place.
+    /// Both run at the plugin's constant, host-compensated 250 ms.
     pub const MODES: Mode = ["SYNC", "LIVE"];
 }
 

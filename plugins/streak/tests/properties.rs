@@ -2,9 +2,10 @@
 //! measured through the whole plugin:
 //! * A span plays a PERMUTATION of its own grains: the output nulls
 //!   against a reference sorted and overlap-added independently here.
-//! * Audio outside the mask passes BIT-EXACT (one window late in SYNC,
-//!   the reported latency late in LIVE).
-//! * MIX 0 is the dry, bit for bit (delayed by the latency in LIVE).
+//! * The latency is a constant 250 ms in both modes, and everything is
+//!   aligned to it: audio outside the mask passes BIT-EXACT at the
+//!   latency (plus one window in SYNC — a beat repeat), and MIX 0 is the
+//!   dry, bit for bit, at the latency.
 //! * Joins don't click: high-frequency energy at grain joins stays
 //!   under a bound — and rectangular splices (`Joins::Butt`) break it,
 //!   so the bound can see a click.
@@ -23,7 +24,7 @@ use stave_test::PluginHarness;
 const W: usize = 24_000;
 const HOP: usize = 960;
 const SEGS: usize = 25;
-/// LIVE's latency at 48 kHz.
+/// The latency (both modes) at 48 kHz.
 const D: usize = 12_000;
 
 /// A 330 Hz tone whose level steps every hop, by `level(window, seg)`.
@@ -74,12 +75,12 @@ fn a_span_plays_a_permutation_of_its_grains() {
         }
         levels.extend(rungs.iter().map(|r| 0.03 * 1.15f32.powi(*r)));
     }
-    let input = stepped(3, HOP, SEGS, W, |k, s| levels[k * SEGS + s]);
+    let input = stepped(4, HOP, SEGS, W, |k, s| levels[(k % 3) * SEGS + s]);
     let set = [("free", 500.0), ("grain", 40.0), ("low", 0.0), ("high", 1.0), ("streak", 1.0)];
     let (l, r) = render(&set, &input, 256, None);
 
-    // Window 1 (source W..2W) plays at 2W..3W, after window 0 —
-    // contiguous, so no jump fade touches it.
+    // Window 1 (source W..2W) plays at 2W..3W on the playback's clock,
+    // D late — after window 0, contiguous, so no jump fade touches it.
     let src = &input.0[W..2 * W];
     let rms = |k: usize| {
         let g = &src[k * HOP..(k + 2) * HOP];
@@ -93,10 +94,10 @@ fn a_span_plays_a_permutation_of_its_grains() {
     assert!(moved > 18, "the sort moves the grains ({moved} of 24)");
 
     let want = reference(src, &perm, HOP, SEGS, W);
-    let got = &l[2 * W..3 * W];
+    let got = &l[2 * W + D..3 * W + D];
     let worst = got.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
     assert!(worst < 2e-6, "the output nulls against the reference sort: worst {worst:e}");
-    assert_eq!(&r[2 * W..3 * W], got, "ANGLE 0: both channels play the same order");
+    assert_eq!(&r[2 * W + D..3 * W + D], got, "ANGLE 0: both channels play the same order");
 }
 
 /// Quiet (−40 dB, outside the mask) at the window's ends, loud and
@@ -111,18 +112,20 @@ fn islands(windows: usize, seg: usize, segs: usize, w: usize, loud: std::ops::Ra
 fn masked_out_audio_is_bit_exact_in_sync() {
     // Segments 8..17 loud: grains 0..6 and 17..23 are quiet, so slots
     // 0..7 and 18..25 play their own audio.
-    let input = islands(4, HOP, SEGS, W, 8..17);
+    let input = islands(5, HOP, SEGS, W, 8..17);
     let set = [("free", 500.0), ("grain", 40.0), ("low", 0.6), ("high", 1.0), ("sort", 0.0), ("direction", 1.0)];
-    let (l, r) = render(&set, &input, 512, None);
+    let mut h = harness(&set, 512);
+    assert_eq!(h.latency() as usize, D, "SYNC reports the same 250 ms");
+    let (l, r) = render_with(&mut h, &input, 512, None);
     for k in 1..3 {
-        // Window k plays from (k + 1)·W.
+        // Window k plays from (k + 1)·W, plus the latency.
         for o in (0..7 * HOP).chain(18 * HOP..W) {
-            let (t, u) = ((k + 1) * W + o, k * W + o);
+            let (t, u) = ((k + 1) * W + o + D, k * W + o);
             assert_eq!(l[t].to_bits(), input.0[u].to_bits(), "window {k}, sample {o}");
             assert_eq!(r[t].to_bits(), input.1[u].to_bits(), "window {k}, sample {o}");
         }
-        let middle = (k + 1) * W + 9 * HOP..(k + 1) * W + 16 * HOP;
-        let changed = middle.clone().filter(|&t| l[t] != input.0[t - W]).count();
+        let middle = (k + 1) * W + 9 * HOP + D..(k + 1) * W + 16 * HOP + D;
+        let changed = middle.clone().filter(|&t| l[t] != input.0[t - W - D]).count();
         assert!(changed > middle.len() / 2, "the span in between is sorted ({changed} samples moved)");
     }
 }
@@ -147,9 +150,11 @@ fn masked_out_audio_is_bit_exact_in_live_at_the_reported_latency() {
 }
 
 #[test]
-fn sync_reports_no_latency() {
-    let h = harness(&[], 256);
-    assert_eq!(h.latency(), 0);
+fn the_latency_is_the_same_in_both_modes() {
+    let mut h = harness(&[], 256);
+    assert_eq!(h.latency() as usize, D);
+    h.set("mode", 1.0);
+    assert_eq!(h.latency() as usize, D, "switching MODE leaves nothing stale");
 }
 
 #[test]
@@ -158,9 +163,10 @@ fn mix_zero_is_the_dry() {
     let mut sorting = DRUM_SWEEP.to_vec();
     sorting.push(("mix", 0.0));
     let (l, r) = render(&sorting, &input, 256, Some(Clock { bpm: 120.0 }));
-    for t in 0..l.len() {
-        assert_eq!(l[t].to_bits(), input.0[t].to_bits(), "SYNC, sample {t}");
-        assert_eq!(r[t].to_bits(), input.1[t].to_bits(), "SYNC, sample {t}");
+    assert!(l[..D].iter().all(|x| *x == 0.0), "SYNC: silence while the latency fills");
+    for t in D..l.len() {
+        assert_eq!(l[t].to_bits(), input.0[t - D].to_bits(), "SYNC, sample {t}");
+        assert_eq!(r[t].to_bits(), input.1[t - D].to_bits(), "SYNC, sample {t}");
     }
     sorting.extend([("mode", 1.0), ("live", 200.0)]);
     let (l, _) = render(&sorting, &input, 256, None);
@@ -194,7 +200,7 @@ fn join_spike_db(joins: Joins) -> f64 {
     let mut h: PluginHarness<Streak> = harness(&set, 256);
     h.plugin_mut().set_joins(joins);
     let (l, _) = render_with(&mut h, &(x.clone(), x), 256, None);
-    let out = &l[2 * W..5 * W];
+    let out = &l[2 * W + D..5 * W];
     let rms = (out.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / out.len() as f64).sqrt();
     let mut worst = 0.0f64;
     for b in (0..out.len()).step_by(HOP).skip(1) {
@@ -249,13 +255,14 @@ fn freeze_holds_the_window() {
     let set = [("free", 250.0), ("grain", 20.0), ("low", 0.0), ("high", 1.0), ("freeze", 1.0)];
     let (l, _) = render(&set, &input, 256, None);
     let w = 12_000;
-    // Passes start at 3W, 4W, ...; past each pass's 5 ms fade they match.
-    let fade = 240;
+    // Passes start at 3W, 4W, ... (plus the latency); past each pass's
+    // 5 ms fade they match.
+    let (fade, at) = (240, |p: usize| p * w + D);
     for p in 4..8 {
-        let (a, b) = (&l[3 * w + fade..4 * w], &l[p * w + fade..(p + 1) * w]);
+        let (a, b) = (&l[at(3) + fade..at(4)], &l[at(p) + fade..at(p + 1)]);
         assert_eq!(a, b, "pass {p} plays the held window");
     }
-    let energy: f32 = l[4 * w..5 * w].iter().map(|x| x * x).sum();
+    let energy: f32 = l[at(4)..at(5)].iter().map(|x| x * x).sum();
     assert!(energy > 1.0, "the held window is not silence");
 }
 

@@ -10,9 +10,10 @@
 //! edges are half-grains that never move, so consecutive windows join
 //! as the source did.
 //!
-//! **Where the cursor goes.** SYNC plays the newest closed window from
-//! the moment it closes (one window late: a beat repeat); LIVE plays
-//! the window holding the sample `delay` behind the input. Past a
+//! **Where the cursor goes.** Both models run a constant `delay`
+//! behind the input (the reported latency). SYNC plays the newest window
+//! closed by then, from its close (one window late on top: a beat
+//! repeat); LIVE plays the window holding the sample `delay` behind. Past a
 //! window's end a cursor keeps reading the source in order (the same
 //! audio, so the next window enters seamlessly). Anything else — a
 //! transport jump, a mode switch, FREEZE looping or letting go — is a
@@ -61,13 +62,23 @@ impl Cursor {
     }
 }
 
-/// The time model, as the playback sees it.
+/// The time model, as the playback sees it. Both run this many
+/// samples behind the input (the plugin's one, constant latency).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Follow {
-    /// The newest closed window, from its close.
-    Latest,
-    /// The window holding the sample this far behind the input.
+    /// SYNC: the newest window closed by then, from its close — a beat
+    /// repeat, delayed by the latency.
+    Latest(i64),
+    /// LIVE: the window holding the sample this far behind the input.
     Delay(i64),
+}
+
+impl Follow {
+    fn delay(self) -> i64 {
+        match self {
+            Follow::Latest(d) | Follow::Delay(d) => d,
+        }
+    }
 }
 
 pub struct Playback {
@@ -162,10 +173,7 @@ impl Playback {
         // at the model's delay (SYNC hears the first window as it is
         // captured, as a beat repeat does).
         let now = cap.pos() - 1;
-        let idle = |ch: usize| match follow {
-            Follow::Latest => cap.at(ch, now),
-            Follow::Delay(d) => cap.at(ch, now - d),
-        };
+        let idle = |ch: usize| cap.at(ch, now - follow.delay());
         let mut out = [0.0f32; 2];
         for (ch, o) in out.iter_mut().enumerate().take(lanes) {
             let now = self.cur.map_or_else(|| idle(ch), |c| self.render(cap, &c, ch));
@@ -211,22 +219,16 @@ impl Playback {
             }
         }
         let now = cap.pos() - 1;
-        let idle_at = match follow {
-            Follow::Latest => now,
-            Follow::Delay(d) => now - d,
-        };
+        let idle_at = now - follow.delay();
         let target = match follow {
-            Follow::Latest => {
-                let Some(w) = cap.latest() else { return self.go(None, idle_at) };
+            Follow::Latest(_) => {
+                // The playback's clock runs `delay` behind: the newest
+                // window closed by then.
+                let Some(w) = Self::closed_by(cap, idle_at) else { return self.go(None, idle_at) };
                 if self.cur.is_some_and(|c| c.src == Source::Ring && c.win.id == w.id) {
                     return;
                 }
-                let offset = now - (w.start + i64::from(w.len));
-                if offset < 0 {
-                    // Closed this very frame: it starts with the next one.
-                    return;
-                }
-                Some((w, offset))
+                Some((w, idle_at - (w.start + i64::from(w.len))))
             }
             Follow::Delay(d) => {
                 let u = now - d;
@@ -269,6 +271,21 @@ impl Playback {
     fn jump(&mut self, next: Option<Cursor>) {
         self.fade = Some((self.cur, self.fade_len));
         self.cur = next;
+    }
+
+    /// The newest window whose last sample is before source time `u`.
+    fn closed_by(cap: &Capture, u: i64) -> Option<Window> {
+        let mut id = cap.latest()?.id;
+        loop {
+            let w = cap.window(id)?;
+            if w.start + i64::from(w.len) <= u {
+                return Some(w);
+            }
+            if id == 0 {
+                return None;
+            }
+            id -= 1;
+        }
     }
 
     /// The closed window holding source time `u`.
