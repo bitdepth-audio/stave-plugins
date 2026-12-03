@@ -4,7 +4,7 @@
 use stave::dsp::effects::reverb::Fdn;
 use stave::prelude::*;
 
-use crate::engine::{stream, Drums, Hit, Voicing};
+use crate::engine::{stream, Hit, NoteTag, Pool, Voicing};
 use crate::kit::{self, ARTICULATIONS, COUNT};
 use crate::library;
 use crate::params::SplinterParams;
@@ -118,7 +118,7 @@ pub struct Splinter {
     sample_rate: f32,
     /// `None` when the samples failed to load: the instance plays
     /// nothing (no fallback) and the face says why.
-    drums: Option<Drums<VOICES>>,
+    drums: Option<Pool<VOICES>>,
     room: Fdn,
     room_size: f32,
     room_gain: f32,
@@ -180,7 +180,7 @@ impl Plugin for Splinter {
             output: Smoother::new(&params.output),
             params: params.clone(),
             sample_rate: 48_000.0,
-            drums: set.map(|s| Drums::new(s, &kit::choke_groups())),
+            drums: set.map(Pool::new),
             room: Fdn::default(),
             room_size: -1.0,
             room_gain: 0.0,
@@ -263,14 +263,14 @@ impl Plugin for Splinter {
                                 velocity: note.velocity as f32,
                                 position: 0.0,
                                 seed: stream(*hits, 0x5011_7E25),
-                            });
+                            }, NoteTag::NONE);
                         }
                         NoteKind::Choke => d.choke(k),
                         // One-shots ring past their note-off.
                         _ => {}
                     }
                 }
-                let (l, r) = drums.as_mut().map_or((0.0, 0.0), Drums::tick);
+                let (l, r) = drums.as_mut().map_or((0.0, 0.0), Pool::tick);
                 *tone += glide * (tone_t - *tone);
                 *room_gain += glide * (room_t - *room_gain);
                 let (lo, hi) = (db_to_amp(-6.0 * *tone), db_to_amp(6.0 * *tone));

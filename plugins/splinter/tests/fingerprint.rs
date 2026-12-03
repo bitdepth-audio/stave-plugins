@@ -18,7 +18,7 @@
 use std::path::PathBuf;
 
 use stave::prelude::*;
-use stave_splinter_vst3::engine::{stream, Drums, Hit, Voicing};
+use stave_splinter_vst3::engine::{stream, Hit, NoteTag, Pool, Voicing};
 use stave_splinter_vst3::kit::{self, ARTICULATIONS, COUNT};
 use stave_splinter_vst3::{library, Splinter, VOICES};
 use stave_test::{sha256, PluginHarness};
@@ -31,11 +31,11 @@ const VELOCITIES: [f32; 5] = [0.08, 0.3, 0.55, 0.8, 1.0];
 /// hits ring.
 fn pool_render() -> Vec<Vec<f32>> {
     let set = library::shared().expect("the bundled samples load");
-    let mut d = Drums::<VOICES>::new(set, &kit::choke_groups());
+    let mut d = Pool::<VOICES>::new(set);
     d.prepare(RATE);
     d.set_variation(1.0);
     let (mut l, mut r) = (Vec::new(), Vec::new());
-    let mut run = |d: &mut Drums<VOICES>, frames: usize| {
+    let mut run = |d: &mut Pool<VOICES>, frames: usize| {
         for _ in 0..frames {
             let (a, b) = d.tick();
             l.push(a);
@@ -49,25 +49,25 @@ fn pool_render() -> Vec<Vec<f32>> {
     };
     for art in 0..COUNT {
         for &v in &VELOCITIES {
-            d.trigger(hit(art, v));
+            d.trigger(hit(art, v), NoteTag::NONE);
             run(&mut d, 600);
         }
     }
     // Steal storm: more hits than voices, a few frames apart.
     for i in 0..64 {
-        d.trigger(hit(i % COUNT, 0.5 + 0.5 * ((i % 7) as f32 / 6.0)));
+        d.trigger(hit(i % COUNT, 0.5 + 0.5 * ((i % 7) as f32 / 6.0)), NoteTag::NONE);
         run(&mut d, 37);
     }
     // Choke chains: each articulation in a group, back to back.
     for art in 0..COUNT {
-        d.trigger(hit(art, 0.9));
+        d.trigger(hit(art, 0.9), NoteTag::NONE);
         run(&mut d, 150);
         d.choke(art);
         run(&mut d, 90);
     }
     // Re-voicing while hits ring.
     for art in 0..COUNT {
-        d.trigger(hit(art, 0.7));
+        d.trigger(hit(art, 0.7), NoteTag::NONE);
     }
     for step in 0..12 {
         for art in 0..COUNT {

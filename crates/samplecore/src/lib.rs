@@ -1,27 +1,35 @@
 //! samplecore: Bitdepth's one sample-playback engine (docs/sampler/design.md).
 //! Splinter, Mosaic and Quiver play through it, and the drum products
 //! (docs/drums/design.md) build on it. Drums trigger it with the hit model
-//! `(piece, articulation, velocity, position, seed)`; nothing here knows any
-//! product's articulations, keys or params.
+//! `(piece, articulation, velocity, position, seed)`; melodic instruments
+//! with notes. Nothing here knows any product's articulations, keys or
+//! params.
 //!
 //! ```text
-//! hit.rs          Hit: (piece, articulation, velocity, position, seed)
-//! seed.rs         the hit's seed, split into independent streams
-//! round_robin.rs  take choice that never repeats immediately
+//! hit.rs          Hit (drums), Note (melodic), NoteTag (what note-offs find)
+//! seed.rs         a trigger's seed, split into independent streams
+//! round_robin.rs  take choice: never-repeat, sequence, random ranges
 //! variation.rs    seeded micro-variation (pitch, onset, tilt, decay, gain)
-//! velocity.rs     velocity → crossfaded layer pair
-//! sample.rs       Take / Layer / Articulation / SampleSet (decoded audio)
+//! velocity.rs     velocity → layers (drums), crossfades and curves (zones)
+//! sample.rs       Sample: decoded mono or stereo frames
+//! interp.rs       the interpolator every read goes through
 //! wav.rs          WAV decoding, off the audio thread
-//! voice.rs        SampleVoice: one hit sounding
-//! drums.rs        Drums: the voice pool, chokes and steals
+//! instrument.rs   Instrument: samples, zones, slots, articulations; build()
+//! envelope.rs     Ahdsr: a melodic zone's amp and filter envelopes
+//! voice.rs        SampleVoice: one drum hit or one zone sounding
+//! pool.rs         Pool: the voices, steals, chokes, note-offs, the pedal
 //! ```
 //!
-//! Realtime contract: [`SampleSet`] is decoded and shared (`Arc`) before
-//! the audio thread sees it; [`Drums`] allocates only in `new`; `trigger`,
-//! `tick` and the voicing setters are allocation-, lock- and syscall-free.
+//! Realtime contract: an [`Instrument`] is built and shared (`Arc`) before
+//! the audio thread sees it; [`Pool`] allocates only in `new`; triggers,
+//! note-offs, `tick` and the setters are allocation-, lock- and
+//! syscall-free.
 
-mod drums;
+mod envelope;
 mod hit;
+mod instrument;
+pub mod interp;
+mod pool;
 mod round_robin;
 mod sample;
 mod seed;
@@ -30,11 +38,16 @@ mod velocity;
 mod voice;
 pub mod wav;
 
-pub use drums::Drums;
-pub use hit::Hit;
-pub use round_robin::RoundRobin;
-pub use sample::{Articulation, Layer, SampleSet, Take};
-pub use seed::stream;
+pub use envelope::{Ahdsr, Envelope, MIN_RELEASE_S, SILENT};
+pub use hit::{Hit, Note, NoteTag};
+pub use instrument::{
+    Amp, ArticulationSpec, Articulation, BuildError, FilterKind, Instrument, KitArticulation, Layering, Loop, Off, Slot,
+    Trigger, Zone, ZoneFilter, KIT_CHOKE_S,
+};
+pub use pool::Pool;
+pub use round_robin::{random_take, RoundRobin, RrMode};
+pub use sample::Sample;
+pub use seed::{bipolar, stream, unit};
 pub use variation::Variation;
-pub use velocity::{layer_mix, LayerMix};
-pub use voice::{SampleVoice, Voicing};
+pub use velocity::{layer_mix, LayerMix, VelCurve, VelXfade};
+pub use voice::{decay_tau_s, SampleVoice, Shape, Voicing, ZoneStart};

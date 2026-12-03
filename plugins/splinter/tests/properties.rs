@@ -38,10 +38,11 @@ fn mono(out: &[Vec<f32>]) -> Vec<f32> {
 fn the_kit_loads_every_articulation() {
     let set = library::shared().expect("the bundled samples load");
     assert_eq!(set.articulations.len(), COUNT);
-    for (a, k) in set.articulations.iter().zip(&ARTICULATIONS) {
-        assert_eq!(a.name, k.name);
-        assert!(!a.layers.is_empty(), "{}: no layers", k.id);
-        for l in a.layers.iter() {
+    for (i, k) in ARTICULATIONS.iter().enumerate() {
+        let layers = set.slots_of(i);
+        assert_eq!(&*set.articulations[i].name, k.name);
+        assert!(!layers.is_empty(), "{}: no layers", k.id);
+        for l in layers {
             assert!(l.takes.len() >= 2, "{}: a layer with one take cannot round-robin", k.id);
         }
     }
