@@ -20,6 +20,8 @@
 //! pool.rs         Pool: the voices, steals, chokes, note-offs, the pedal
 //! sfz/            SFZ, the interchange format: the subset in, refusals out
 //! state.rs        what a sampler saves: SFZ text and its samples' fingerprints
+//! streaming.rs    disk streaming: per-voice rings, one streamer thread
+//! synthetic.rs    a library whose every frame is checkable (tests, examples)
 //! ```
 //!
 //! Realtime contract: an [`Instrument`] is built and shared (`Arc`) before
@@ -37,6 +39,8 @@ mod sample;
 mod seed;
 pub mod sfz;
 pub mod state;
+pub mod streaming;
+pub mod synthetic;
 mod variation;
 mod velocity;
 mod voice;
@@ -50,7 +54,7 @@ pub use instrument::{
 };
 pub use pool::Pool;
 pub use round_robin::{random_take, RoundRobin, RrMode};
-pub use sample::Sample;
+pub use sample::{read_frames, Sample, Span};
 pub use seed::{bipolar, stream, unit};
 pub use variation::Variation;
 pub use velocity::{layer_mix, LayerMix, VelCurve, VelXfade};

@@ -410,6 +410,22 @@ impl Instrument {
             .fold(0.0, f32::max)
     }
 
+    /// Bytes of audio the instrument holds in memory.
+    pub fn resident_bytes(&self) -> usize {
+        self.samples.iter().map(Sample::resident_bytes).sum()
+    }
+
+    /// The longest release any zone has, seconds (a melodic tail).
+    pub fn longest_release_s(&self) -> f32 {
+        self.zones
+            .iter()
+            .map(|z| match z.amp {
+                Amp::Envelope(e) => e.release,
+                Amp::Decay => 0.0,
+            })
+            .fold(0.0, f32::max)
+    }
+
     /// The longest sample in the instrument, seconds (what a tail must
     /// cover).
     pub fn longest_s(&self) -> f32 {

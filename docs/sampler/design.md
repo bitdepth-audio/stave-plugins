@@ -119,29 +119,22 @@ plugins/splinter/            keeps kit.rs, library.rs, params, the bus, and the 
 
 ## 4. Streaming
 
-**Spans.** Each sample keeps these spans in memory, in its native encoding:
+*As built (PR 6). Two changes from the plan, both simpler for the same bound: loop bodies are resident, and resident frames are f32.*
+
+**Spans.** Each streamed sample keeps these frames in memory, as f32:
 
 - the head, `[0, P)`;
-- for a looped zone, the pre-start span `[ls − X − g, ls)` that the crossfade reads;
-- for a sustain loop, the exit span `[le − X − g, le + P)`.
+- for a looped zone, the whole loop with its crossfade's lead-in, `[ls − X − g, le + g)`;
+- for a sustain loop, also the frames after it, `[le, le + P)`;
+- for a zone that starts past the head, `[offset − g, offset + P)`.
 
-Here `ls`, `le` and `X` are the loop start, loop end and crossfade length, and `g` is the interpolator's tap guard. A sample no longer than `P` is resident in full. Splinter's samples are all resident, and its mono f32 decode is kept as it is, which is what keeps its renders bit-exact.
+Here `ls`, `le`, `X` and `g` are the loop start, loop end, crossfade length and the interpolator's reach. A sample no longer than 2P is resident in full. Splinter's samples are all resident, and its mono f32 decode is kept as it is.
 
-**Runs.** A voice plays a sequence of linear *runs* in source frames. Every run starts inside a resident span, so a note-on, a loop wrap or a sustain exit can always play at once. The voice's ring carries each run's continuation.
+**Runs.** A voice streams at most one linear run at a time: from the first frame past its resident start to the loop's lead-in, or to the zone's end. A loop wrap reads resident frames, so it needs no stream. When a voice leaves a sustain loop, the run still streaming is extended if it holds the voice's position; otherwise a new run starts inside a resident span.
 
-**Slots and rings.** Each voice has a stream slot. A slot is a single-producer, single-consumer ring of R source frames, stored as f32 with the channels interleaved, plus a mirrored guard of `g` frames, so the interpolator always reads a contiguous window. The slot also holds atomics:
+**Slots and rings.** Each voice has a stream slot holding a single-producer, single-consumer ring of R frames (f32, stereo interleaved). The slot also holds atomics: `generation`, the request `{sample, from, to}`, `written` and `consumed`. The two counts are packed with the generation they belong to. The audio thread writes a request and bumps the generation; it never waits for an answer (except under `Deadline::Offline`, for bounces and tests). Data of a stale generation is never read.
 
-- `generation`, which increments on every retarget;
-- `request {sample, from, loop plan}`;
-- `write` and `read` indices.
-
-The audio thread writes a request and bumps the generation. It never waits for an answer. Data stamped with a stale generation is dropped.
-
-**The streamer.** One streamer thread serves the whole process, at normal priority.
-
-- Every 1 ms it scans the active slots, earliest deadline first. It refills any ring that has at least C = 4096 frames free, using `pread` through a cache of 128 file descriptors; at 8,192 files, the process would otherwise run out of descriptors.
-- It writes frames in playback order. It unrolls a loop while the note is held, and while it does, it applies the ARIA tail crossfade: for t in `[le − X, le)`, it blends `x[t]` with `x[t − L]`, reading `x[t − L]` from the pre-start span.
-- On a sustain loop's release, the voice moves to the exit span at the next `le − X` and retargets the ring. That way the exit pass plays its tail without the crossfade.
+**The streamer.** One streamer thread serves the whole process, at normal priority. Every 1 ms it visits every live slot and refills each ring that has room for a 4096-frame chunk, using `pread` through a cache of 128 file descriptors. On macOS it opens files with `F_NOCACHE` when `SAMPLECORE_NOCACHE` is set.
 
 The streamer polls instead of being woken, because waking it would take a syscall on the audio thread. The 1 ms poll is accounted for in the latency budget below.
 
@@ -164,20 +157,20 @@ With R = 16384, the ring holds at least 85 ms of headroom at ratio 4, and 341 ms
 **The memory bound.** The resident set is bounded by a formula that does not grow with play time:
 
 ```text
-M  =  Σ_samples P·ch·b                                     (heads)
-   +  Σ_looped (X + g)·ch·b  +  Σ_sustain (X + g + P)·ch·b  (loop spans)
-   +  V · (R + g) · ch · 4                                  (rings, per instance)
+M  =  Σ_samples P·ch·4                                     (heads)
+   +  Σ_looped (L + X + 2g)·ch·4  +  Σ_sustain P·ch·4       (loops, exits)
+   +  V · R · 2 · 4                                         (rings, per pool)
    +  ~320 B · zones  +  fixed
 ```
 
-For the synthetic 10 GiB library described below, half of whose zones are looped (sustain loops with X = 100 ms), the formula gives:
+For the synthetic 10 GiB library described below, half of whose zones loop (sustain loops of L = 0.25 s with X = 100 ms), with 256 voices, the formula gives:
 
-- heads: 384 MiB;
-- loop spans: 418 MiB;
-- rings (128 voices): 16 MiB;
-- **total: about 0.80 GiB.**
+- heads: 512 MiB;
+- loops and exits: 783 MiB;
+- rings: 32 MiB;
+- **total: about 1.3 GiB**, 13% of the library.
 
-That is 8% of the library. P is the only lever the product exposes.
+Loop lengths and P are the levers; `Instrument::resident_bytes` reports the instrument's share.
 
 **The 10 GB test, on the mini.** `examples/synth_library.rs` writes 8,192 24-bit stereo WAVs of about 4.5 s each, 10 GiB in all, from a seed.
 
@@ -186,7 +179,7 @@ That is 8% of the library. P is the only lever the product exposes.
 - Half of the SFZ regions get loops.
 - The library lives on the mini's internal disk, which has 120 GiB free, and is deleted afterwards. The test checks free space first and fails loudly if there is less than 15 GiB.
 
-`tests/memory_bound.rs` is ignored by default. `scripts/sampler-memory-test.sh` runs it on the mini under `cargo-capped`, in two passes: one with `F_NOCACHE`, so the reads are honest, and one with the page cache on. Each pass:
+`tests/memory.rs` is ignored by default. `scripts/sampler-memory-test.sh` runs it on the mini under `cargo-capped`, in two passes: one with `F_NOCACHE`, so the reads are honest, and one with the page cache on. Each pass:
 
 - loads the whole library and asserts that RSS (`phys_footprint`) is at most M + 64 MiB;
 - plays a 10-minute seeded storm of up to 256 voices, with random keys, velocities, pitch bends and loop exits;
@@ -195,7 +188,7 @@ That is 8% of the library. P is the only lever the product exposes.
 - asserts that every streamed frame's watermark is correct;
 - records the measured read latencies.
 
-The 16 GB mini could hold the whole 10 GiB library, so a footprint of about 0.8 GiB is an unambiguous result.
+The 16 GB mini could hold the whole 10 GiB library, so a footprint of about 1.3 GiB is an unambiguous result.
 
 ## 5. Choosing the resampler
 
