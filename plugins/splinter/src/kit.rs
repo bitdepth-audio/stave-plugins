@@ -1,10 +1,12 @@
-//! Splinter's kit: the twelve articulations, the bodies they are played
-//! on, their choke groups and the MIDI map. Data only.
+//! Splinter's kit: the twenty-three articulations, the bodies they are
+//! played on, their choke groups and the MIDI map. Data only.
 //!
 //! ## MIDI map (both layouts are live at once; no key switches)
 //!
-//! **The SPLINTER block** — every articulation, one per key, C3..B3
-//! (MIDI 60–71):
+//! **The SPLINTER block** — every articulation, one per key, from C3
+//! (MIDI 60) up, in two rows. The first row (60–71) is the original
+//! twelve, unchanged; the second (72–82) extends it, so a key never
+//! changes what it plays:
 //!
 //! | key | note | articulation | source |
 //! |---|---|---|---|
@@ -20,11 +22,25 @@
 //! | 69 | A3  | HAT STAND   | hi-hat stand shaft, stick tap (Big Rusty) |
 //! | 70 | A♯3 | STICKS      | stick on stick (VCSL) |
 //! | 71 | B3  | BELL        | 22″ ride bell, stick shoulder (Big Rusty) |
+//! | 72 | C4  | KICK SHELL  | 24″ kick, stick on the shell (Big Rusty) |
+//! | 73 | C♯4 | FLOOR SHELL | 18″ floor tom, shell (Big Rusty) |
+//! | 74 | D4  | BIG SHELL   | 22″ floor tom (a kick on its side), shell (Big Rusty) |
+//! | 75 | D♯4 | RACK RIM    | 15″ rack tom, counter-hoop (Big Rusty) |
+//! | 76 | E4  | BIG RIM     | 22″ floor tom, triple-flange hoop (Big Rusty) |
+//! | 77 | F4  | HAT SHANK   | 14″ hats tight-closed, stick shank on the edge (Big Rusty) |
+//! | 78 | F♯4 | CRASH SHANK | Paiste Giant Beat crash, stick shoulder on the edge (DrumGizmo DRSKit, CC BY 4.0) |
+//! | 79 | G4  | BUZZ        | snare, a single buzz (pressed, multiple-bounce) stroke (Virtuosity) |
+//! | 80 | G♯4 | STICK SHOT  | snare, one stick laid on the head struck by the other (Virtuosity) |
+//! | 81 | A4  | TOM XSTICK  | low tom, cross-stick (Virtuosity) |
+//! | 82 | A♯4 | TOM RIMSHOT | low tom, head + rim (Virtuosity) |
 //!
 //! **GM-friendly** — a General MIDI groove played into Splinter becomes
-//! its off-the-head shadow: 36 kick → KICK HOOP, 38 snare → RIMSHOT,
-//! 37 side stick → CROSS-STICK, 42/44 hats → HAT STAND, 51 ride → RIM
-//! TIP, 53 ride bell → BELL, toms → TOM RIM / TOM SHELL (see [`GM`]).
+//! its off-the-head shadow: 36 kick → KICK HOOP, 35 kick → KICK SHELL,
+//! 38 snare → RIMSHOT, 37 side stick → CROSS-STICK, 42/44 hats → HAT
+//! STAND, 46 open hat → HAT SHANK, 49/57 crashes → CRASH SHANK, 51 ride →
+//! RIM TIP, 53 ride bell → BELL, toms → the tom rims and shells by size
+//! (see [`GM`]). Articulations with no GM role (BUZZ, STICK SHOT, the
+//! cross-sticks…) live in the block only.
 
 /// A physical body a stick lands on.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -48,6 +64,16 @@ pub enum Piece {
     Sticks = 8,
     /// Big Rusty's 22″ ride.
     Ride22 = 9,
+    /// Big Rusty's 22″ RMIF kick, set up as a floor tom.
+    Tom22 = 10,
+    /// Big Rusty's 14″ hi-hats (cymbals, not the stand).
+    Hats14 = 11,
+    /// DRSKit's left crash, a Paiste Giant Beat.
+    Crash = 12,
+    /// Virtuosity's snare.
+    SnareVirtuosity = 13,
+    /// Virtuosity's low tom.
+    TomVirtuosity = 14,
 }
 
 /// One articulation: its sample folder, its face name, the body it is
@@ -73,7 +99,7 @@ const fn art(id: &'static str, name: &'static str, piece: Piece, choke: u8, key:
 }
 
 /// The articulations, in key order. Indices are `Hit::articulation`.
-pub const ARTICULATIONS: [Articulation; 12] = [
+pub const ARTICULATIONS: [Articulation; 23] = [
     art("rimshot", "RIMSHOT", Piece::Snare14x8, 1, 60, 0.0),
     art("xstick", "CROSS-STICK", Piece::Snare14Trixon, 2, 61, -0.08),
     art("rimtip", "RIM TIP", Piece::Snare14Trixon, 2, 62, -0.12),
@@ -86,36 +112,50 @@ pub const ARTICULATIONS: [Articulation; 12] = [
     art("hatstand", "HAT STAND", Piece::HatStand, 0, 69, -0.45),
     art("sticks", "STICKS", Piece::Sticks, 0, 70, 0.0),
     art("bell", "BELL", Piece::Ride22, 0, 71, 0.35),
+    art("kickshell", "KICK SHELL", Piece::Kick24, 6, 72, 0.02),
+    art("floorshell", "FLOOR SHELL", Piece::Tom18, 4, 73, 0.45),
+    art("bigshell", "BIG SHELL", Piece::Tom22, 7, 74, 0.6),
+    art("rackrim", "RACK RIM", Piece::Tom15, 5, 75, -0.22),
+    art("bigrim", "BIG RIM", Piece::Tom22, 7, 76, 0.58),
+    art("hatshank", "HAT SHANK", Piece::Hats14, 8, 77, -0.5),
+    art("crashshank", "CRASH SHANK", Piece::Crash, 0, 78, -0.4),
+    art("buzz", "BUZZ", Piece::SnareVirtuosity, 9, 79, 0.02),
+    art("stickshot", "STICK SHOT", Piece::SnareVirtuosity, 9, 80, -0.02),
+    art("tomxstick", "TOM XSTICK", Piece::TomVirtuosity, 10, 81, 0.3),
+    art("tomrimshot", "TOM RIMSHOT", Piece::TomVirtuosity, 10, 82, 0.32),
 ];
 
 /// Articulations in the kit.
 pub const COUNT: usize = ARTICULATIONS.len();
 
-/// The SPLINTER block's first key (C3).
+/// The SPLINTER block's first key (C3); it runs one key per articulation,
+/// to 82 (A♯4).
 pub const BLOCK_START: i16 = 60;
 
 /// The GM-friendly layout: (key, articulation index).
 pub const GM: &[(i16, usize)] = &[
     (31, 10), // GM2 Sticks → STICKS
     (33, 2),  // GM2 Metronome Click → RIM TIP
-    (35, 8),  // Acoustic Bass Drum → TOM HOLDER
+    (35, 12), // Acoustic Bass Drum → KICK SHELL
     (36, 7),  // Bass Drum 1 → KICK HOOP
     (37, 1),  // Side Stick → CROSS-STICK
     (38, 0),  // Acoustic Snare → RIMSHOT
     (39, 4),  // Hand Clap → SNARE SHELL
     (40, 3),  // Electric Snare → RIM SHANK
-    (41, 6),  // Low Floor Tom → TOM SHELL
+    (41, 13), // Low Floor Tom → FLOOR SHELL
     (42, 9),  // Closed Hi-Hat → HAT STAND
     (43, 6),  // High Floor Tom → TOM SHELL
     (44, 9),  // Pedal Hi-Hat → HAT STAND
     (45, 5),  // Low Tom → TOM RIM
-    (46, 2),  // Open Hi-Hat → RIM TIP
+    (46, 17), // Open Hi-Hat → HAT SHANK
     (47, 5),  // Low-Mid Tom → TOM RIM
-    (48, 5),  // Hi-Mid Tom → TOM RIM
-    (50, 5),  // High Tom → TOM RIM
+    (48, 15), // Hi-Mid Tom → RACK RIM
+    (49, 18), // Crash Cymbal 1 → CRASH SHANK
+    (50, 15), // High Tom → RACK RIM
     (51, 2),  // Ride Cymbal 1 → RIM TIP
     (53, 11), // Ride Bell → BELL
     (56, 8),  // Cowbell → TOM HOLDER
+    (57, 18), // Crash Cymbal 2 → CRASH SHANK
     (59, 11), // Ride Cymbal 2 → BELL
 ];
 

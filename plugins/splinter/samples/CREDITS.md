@@ -6,6 +6,12 @@ the sources below, under the license each states at its origin.
 
 | source | author | license | articulations | origin |
 |---|---|---|---|---|
-| Karoryfer Big Rusty Drums | Karoryfer Samples | CC0-1.0 | rimshot, snshell, tomrim, tomshell, kickhoop, holder, hatstand, bell | https://github.com/sfzinstruments/karoryfer.big-rusty-drums/tree/f07ce00df34a46b6b08375be56fe116cf15782bc |
+| DrumGizmo DRSKit | DrumGizmo.org (Lars Muldjord and Deva; kit by Jes Eiler of DRSDrums) | CC-BY-4.0 | crashshank | https://github.com/sfzinstruments/DrumGizmo.DRSKit/tree/b01448990a31f722542f1812e56159a97a6a2a82 |
+| Karoryfer Big Rusty Drums | Karoryfer Samples | CC0-1.0 | rimshot, snshell, tomrim, tomshell, kickhoop, holder, hatstand, bell, kickshell, floorshell, bigshell, rackrim, bigrim, hatshank | https://github.com/sfzinstruments/karoryfer.big-rusty-drums/tree/f07ce00df34a46b6b08375be56fe116cf15782bc |
 | Karoryfer Unruly Drums | Karoryfer Samples | CC0-1.0 | xstick, rimtip, rimshank | https://github.com/sfzinstruments/karoryfer.unruly-drums/tree/9bf75c2a1392f190cd1c264645653629f0b3a097 |
 | Versilian Community Sample Library | Versilian Studios and the VCSL contributors | CC0-1.0 | sticks | https://github.com/sgossner/VCSL/tree/c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e |
+| Virtuosity Drums | Versilian Studios (drummer Austin McMahon, recorded at Virtuosity Musical Instruments) | CC0-1.0 | buzz, stickshot, tomxstick, tomrimshot | https://github.com/sfzinstruments/virtuosity_drums/tree/9f04cf9a734527edfbb0a4eee1f674e45bbf71bc |
+
+CC BY 4.0 requires credit: DrumGizmo DRSKit (the articulations above) must be
+credited wherever Splinter's credits appear. DrumGizmo asks that music made with its samples
+credit "Drum samples provided by DrumGizmo.org" wherever other credits (e.g. to performers) appear.
