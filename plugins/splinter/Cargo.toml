@@ -1,0 +1,22 @@
+[package]
+name = "stave-splinter-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Stave Splinter — a sampled drum instrument of every stick hit but the head."
+publish = false
+build = "build.rs"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stave.workspace = true
+
+[dev-dependencies]
+stave-test.workspace = true
+
+[lints]
+workspace = true

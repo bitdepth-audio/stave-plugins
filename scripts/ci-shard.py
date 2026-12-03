@@ -49,6 +49,8 @@ WEIGHTS = {
     "stave-aeolian-vst3": (18, 13, 22),
     "stave-saga-vst3": (18, 14, 22),
     "stave-chime-vst3": (16, 10, 17),
+    # Splinter: estimated from Chime (one voice pool, a 13 MB include_bytes!).
+    "stave-splinter-vst3": (20, 14, 22),
     "stave-profile-multiband": (1, 1, 1),
 }
 DEFAULT_WEIGHT = (25, 20, 35)

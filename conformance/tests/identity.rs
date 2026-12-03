@@ -38,6 +38,7 @@ identities! {
     ribbon = stave_ribbon_vst3::Ribbon, "com.ryanbahan.stave.ribbon.vst3", "57D986BC6E8207EB51A73C99D1CD583C", "78955EAB3D6B1CFCE191FB7FCF075A71";
     saga = stave_saga_vst3::Saga, "com.ryanbahan.stave.saga.vst3", "C0765B4B46762B108645B824889E2C27", "039D76AD9D871B51582038D9EA200920";
     smear = stave_smear_vst3::Smear, "com.ryanbahan.stave.smear.vst3", "5A7FDD1D6E5E4F889D6D7E1155E76BF1", "5A7FDD1D6E5E4F889D6D7E1155E76BF2";
+    splinter = stave_splinter_vst3::Splinter, "com.ryanbahan.stave.splinter.vst3", "F66D951F5772715657B1F81A724A1F1B", "5FBB4C65A37DCDD775AB3DD7E17AA17E";
     tolex = stave_tolex_vst3::Tolex, "com.ryanbahan.stave.tolex.vst3", "EB796B35EDF8C2C4F9C39DCABD83B4C7", "5E690385BCCBE4AB9D21E046541F0AC3";
     vault = stave_vault_vst3::Vault, "com.ryanbahan.stave.vault.vst3", "B08D3A3D7965C2F26A8988F628E796EC", "937A36190C719553091740BAD89EAFD4";
 }

@@ -37,6 +37,7 @@ Steinberg VST3 validator and clap-validator
 | Stave Dynamo | synth | a physical-modelling synth built from machinery that never existed |
 | Stave Opal | synth | a 4-operator FM synth |
 | Stave Chime | synth | a polyphonic sine/saw synth with a modulation matrix |
+| Stave Splinter | drums | a sampled drum instrument of every stick hit but the head: rimshots, cross-sticks, rims, shells, hoops, stands, sticks, a bell (CC0 sources, see plugins/splinter/samples/CREDITS.md) |
 
 `conformance/` holds the cross-plugin suites: plugin engines measured
 against the framework's alias, zipper, invariance and preset contracts.
@@ -59,6 +60,11 @@ stave-play build/StaveEddy.vst3
 ```
 
 `scripts/bundle-all.sh` builds and installs every plugin.
+
+Splinter bundles CC0 one-shots that are not in git (`*.wav` is ignored):
+`scripts/splinter-samples.sh` rebuilds them, bit for bit, from their pinned
+sources (`plugins/splinter/samples/origins.csv`), and its build refuses any
+one-shot without an accepted-license row in `samples/manifest.csv`.
 
 ### Working on the framework at the same time
 

@@ -26,7 +26,9 @@ else
   echo "note: Steinberg validator not found — set VALIDATOR (skipping)"
 fi
 if command -v clap-validator >/dev/null; then
-  clap-validator validate "$CLAP" 2>&1 | tail -1 | grep -q " 0 failed" || {
+  # Colour codes stripped (as validate-formats.sh does): the summary
+  # line is coloured even through a pipe.
+  clap-validator validate "$CLAP" 2>&1 | sed $'s/\x1b\[[0-9;]*m//g' | tail -1 | grep -q " 0 failed" || {
     echo "clap-validator FAILED" >&2; exit 1; }
 else
   echo "note: clap-validator not on PATH (skipping)"
