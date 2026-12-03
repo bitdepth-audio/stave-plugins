@@ -8,9 +8,13 @@
 //! does not use (the filter, envelopes, loops, stereo) is skipped, not
 //! computed as an identity.
 
+use std::sync::Arc;
+
 use crate::envelope::{Envelope, SILENT};
 use crate::instrument::{Amp, FilterKind, Instrument, Off, Zone};
-use crate::{layer_mix, Hit, NoteTag, Variation};
+use crate::sample::Sample;
+use crate::streaming::Bank;
+use crate::{interp, layer_mix, Hit, NoteTag, Variation};
 
 /// How an articulation is voiced right now (block rate, from params).
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -102,6 +106,93 @@ struct Filter {
     coef: f32,
 }
 
+/// A voice's view of its streaming slot: the run of frames it asked for.
+#[derive(Clone, Default)]
+struct Ring {
+    bank: Option<Arc<Bank>>,
+    slot: usize,
+    gen: u32,
+    /// The run: frames `start..end` of the sample stream through the slot.
+    start: u64,
+    end: u64,
+    on: bool,
+    /// Frames of the run published, as last read.
+    avail: u64,
+    /// A frame was not there this tick.
+    missing: bool,
+}
+
+impl core::fmt::Debug for Ring {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "Ring {{ slot: {}, run: {}..{} ({}) }}", self.slot, self.start, self.end, self.on)
+    }
+}
+
+impl Ring {
+    /// Stream `sample`'s frames from the first one past those resident at
+    /// `from`, to `to`; nothing when they are all resident.
+    fn ask(&mut self, s: &Sample, sample: u32, from: usize, to: usize) {
+        let Some(bank) = self.bank.as_ref() else { return };
+        let start = s.resident_until(from);
+        if s.file.is_none() || start >= to {
+            self.on = false;
+            return;
+        }
+        self.gen = bank.request(self.slot, sample, start as u64, to as u64);
+        self.start = start as u64;
+        self.end = to as u64;
+        self.avail = 0;
+        self.on = true;
+    }
+
+    /// Play on from `from` to `to`: the run streaming now goes on (its
+    /// frames stay good) when it holds `from`; otherwise a new run.
+    fn continue_to(&mut self, s: &Sample, sample: u32, from: usize, to: usize) {
+        match self.bank.as_ref() {
+            Some(b) if self.on && self.start <= from as u64 && (from as u64) < self.end => {
+                b.extend(self.slot, to as u64);
+                self.end = to as u64;
+            }
+            _ => self.ask(s, sample, from, to),
+        }
+    }
+
+    /// Channel `c` of frame `j`: resident, streamed, or (late) silence.
+    #[inline]
+    fn fetch(&mut self, s: &Sample, j: isize, c: usize) -> f32 {
+        if let Some(v) = s.resident(j, c) {
+            return v;
+        }
+        let k = j as u64;
+        match self.bank.as_ref() {
+            Some(b) if self.on && k >= self.start && k < self.end => {
+                b.frame(self.slot, self.gen, k - self.start, c, &mut self.avail).unwrap_or_else(|| {
+                    self.missing = true;
+                    0.0
+                })
+            }
+            _ => {
+                self.missing = true;
+                0.0
+            }
+        }
+    }
+
+    /// After a tick at `pos`: release what is behind, count a late frame.
+    #[inline]
+    fn settle(&mut self, pos: f64) {
+        let Some(b) = self.bank.as_ref() else { return };
+        if self.on {
+            let lowest = (pos.floor() as i64 - interp::HALF as i64).max(0) as u64;
+            b.consume(self.slot, self.gen, lowest.saturating_sub(self.start));
+        }
+        if self.missing {
+            b.underrun(1);
+            self.missing = false;
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct SampleVoice {
     active: bool,
@@ -149,6 +240,7 @@ pub struct SampleVoice {
     fade: f32,
     fade_step: f32,
     sample_rate: f32,
+    ring: Ring,
 }
 
 impl Default for SampleVoice {
@@ -197,7 +289,13 @@ impl SampleVoice {
             fade: 1.0,
             fade_step: 0.0,
             sample_rate: 48_000.0,
+            ring: Ring::default(),
         }
+    }
+
+    /// Stream through `bank`'s slot `slot` (allocates nothing).
+    pub fn attach(&mut self, bank: Arc<Bank>, slot: usize) {
+        self.ring = Ring { bank: Some(bank), slot, ..Ring::default() };
     }
 
     pub fn prepare(&mut self, sample_rate: f32) {
@@ -330,6 +428,8 @@ impl SampleVoice {
         self.off = z.off;
         self.off_by = z.off_by;
         self.bus = z.bus;
+        let until = z.looping.map_or(z.end as usize, |l| (l.start - l.xfade) as usize);
+        self.ring.ask(s, z.sample, z.offset as usize, until);
         self.wait = (var.onset_s * self.sample_rate) as u32;
         self.tilt = 10f32.powf(var.tilt_db / 20.0) - 1.0;
         let vel = 1.0 - shape.velocity.clamp(0.0, 1.0) * (1.0 - z.vel_curve.gain(start.velocity));
@@ -409,20 +509,30 @@ impl SampleVoice {
     }
 
     /// Fade out for a steal (2 ms) or a choke (the zone's off mode).
-    pub fn fade_out(&mut self, steal: bool) {
+    pub fn fade_out(&mut self, inst: &Instrument, steal: bool) {
         if steal {
             self.fade_over(STEAL_S);
             return;
         }
         match self.off {
             Off::Fade(s) => self.fade_over(s),
-            Off::Release => self.release(),
+            Off::Release => self.release(inst),
         }
+    }
+
+    /// Leave the loop: play on to the zone's end, streaming what is not
+    /// resident.
+    fn exit_loop(&mut self, inst: &Instrument) {
+        self.looping = None;
+        let z = &inst.zones[self.reads[0].zone as usize];
+        // From the first frame the interpolator still reads.
+        let from = (self.pos.floor() as i64 - interp::HALF as i64).max(0) as usize;
+        self.ring.continue_to(&inst.samples[z.sample as usize], z.sample, from, z.end as usize);
     }
 
     /// Note-off: a melodic zone enters its release (and leaves a sustain
     /// loop); a one-shot rings on.
-    pub fn release(&mut self) {
+    pub fn release(&mut self, inst: &Instrument) {
         self.held = false;
         if self.one_shot {
             return;
@@ -432,7 +542,7 @@ impl SampleVoice {
                 if self.pos >= l.end - l.xfade && l.xfade > 0.0 {
                     l.exit_at_wrap = true;
                 } else {
-                    self.looping = None;
+                    self.exit_loop(inst);
                 }
             }
         }
@@ -452,24 +562,31 @@ impl SampleVoice {
         }
     }
 
+    /// Channel `c` at the voice's position: through the loop's wrap (and
+    /// its crossfade), from memory or the stream.
     #[inline]
-    fn read(&self, inst: &Instrument, c: usize) -> f32 {
+    fn read(&mut self, inst: &Instrument, c: usize) -> f32 {
         let z = &inst.zones[self.reads[0].zone as usize];
         let s = &inst.samples[z.sample as usize];
+        let ring = &mut self.ring;
+        let pos = self.pos;
         match self.looping {
-            Some(l) if !l.exit_at_wrap || self.pos < l.end => {
+            Some(l) if !l.exit_at_wrap || pos < l.end => {
                 let (end, len) = (l.end as isize, l.len as isize);
+                let wrapped = |ring: &mut Ring, j: isize| ring.fetch(s, if j >= end { j - len } else { j }, c);
                 let tail = l.end - l.xfade;
-                if l.xfade > 0.0 && self.pos >= tail {
+                if l.xfade > 0.0 && pos >= tail {
                     // Equal gain: a loop's two ends are the same sound,
                     // correlated, so their sum holds level linearly.
-                    let g_in = ((self.pos - tail) / l.xfade) as f32;
-                    s.at_wrapped(self.pos, c, end, len) * (1.0 - g_in) + s.at(self.pos - l.len, c) * g_in
+                    let g_in = ((pos - tail) / l.xfade) as f32;
+                    let a = interp::read(|j| wrapped(ring, j), pos);
+                    let b = interp::read(|j| ring.fetch(s, j, c), pos - l.len);
+                    a * (1.0 - g_in) + b * g_in
                 } else {
-                    s.at_wrapped(self.pos, c, end, len)
+                    interp::read(|j| wrapped(ring, j), pos)
                 }
             }
-            _ => s.at(self.pos, c),
+            _ => interp::read(|j| ring.fetch(s, j, c), pos),
         }
     }
 
@@ -520,14 +637,15 @@ impl SampleVoice {
         let mut l = self.read(inst, 0);
         let mut r = if self.stereo { self.read(inst, 1) } else { l };
         self.pos += self.step;
-        if let Some(lp) = self.looping.as_mut() {
+        if let Some(lp) = self.looping {
             if self.pos >= lp.end {
                 self.pos -= lp.len;
                 if lp.exit_at_wrap {
-                    self.looping = None;
+                    self.exit_loop(inst);
                 }
             }
         }
+        self.ring.settle(self.pos);
         self.tilt_lp += self.tilt_coef * (l - self.tilt_lp);
         l += self.tilt * (l - self.tilt_lp);
         if self.stereo {

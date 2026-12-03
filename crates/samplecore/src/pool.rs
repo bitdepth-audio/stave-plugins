@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use crate::instrument::{Instrument, Layering, Slot, Trigger};
+use crate::streaming::{self, Bank, Deadline};
 use crate::voice::{SampleVoice, Shape, Voicing, ZoneStart};
 use crate::{random_take, Hit, Note, NoteTag, RoundRobin, RrMode, Variation};
 
@@ -40,6 +41,8 @@ const UP: Held = Held { down: false, deferred: false, velocity: 0.0, seed: 0, at
 /// `V` voices over one shared [`Instrument`].
 pub struct Pool<const V: usize> {
     inst: Arc<Instrument>,
+    /// The voices' streaming slots, when any sample streams.
+    bank: Option<Arc<Bank>>,
     voices: [SampleVoice; V],
     pending: [Option<Pending>; V],
     /// One per slot; a [`Layering::Centres`] articulation uses its first
@@ -59,8 +62,16 @@ pub struct Pool<const V: usize> {
 impl<const V: usize> Pool<V> {
     /// A pool over `inst`. Allocates.
     pub fn new(inst: Arc<Instrument>) -> Self {
+        let bank = inst.samples.iter().any(|s| s.file.is_some()).then(|| Bank::new(streaming::files_of(&inst), V, 2));
+        let mut voices: [SampleVoice; V] = core::array::from_fn(|_| SampleVoice::new());
+        if let Some(b) = bank.as_ref() {
+            for (i, v) in voices.iter_mut().enumerate() {
+                v.attach(Arc::clone(b), i);
+            }
+        }
         Self {
-            voices: core::array::from_fn(|_| SampleVoice::new()),
+            bank,
+            voices,
             pending: [None; V],
             round_robin: vec![RoundRobin::new(); inst.slots.len()].into_boxed_slice(),
             voicing: vec![Voicing::default(); inst.articulations.len()].into_boxed_slice(),
@@ -78,6 +89,18 @@ impl<const V: usize> Pool<V> {
 
     pub fn instrument(&self) -> &Arc<Instrument> {
         &self.inst
+    }
+
+    /// Frames played as silence because the disk was late.
+    pub fn underruns(&self) -> u64 {
+        self.bank.as_ref().map_or(0, |b| b.underruns())
+    }
+
+    /// Late frames: silence (live) or a wait (offline bounces, tests).
+    pub fn set_deadline(&self, d: Deadline) {
+        if let Some(b) = self.bank.as_ref() {
+            b.set_deadline(d);
+        }
     }
 
     pub fn prepare(&mut self, sample_rate: f32) {
@@ -143,9 +166,10 @@ impl<const V: usize> Pool<V> {
         if group == 0 {
             return;
         }
+        let inst = &self.inst;
         for v in self.voices.iter_mut() {
             if v.active() && v.off_by == group {
-                v.fade_out(false);
+                v.fade_out(inst, false);
             }
         }
     }
@@ -167,7 +191,7 @@ impl<const V: usize> Pool<V> {
                 va.level().total_cmp(&vb.level()).then(va.age.cmp(&vb.age))
             })
             .unwrap_or(0);
-        self.voices[i].fade_out(true);
+        self.voices[i].fade_out(&self.inst, true);
         self.pending[i] = Some(pending);
         None
     }
@@ -278,7 +302,7 @@ impl<const V: usize> Pool<V> {
                 self.voices[slot].start_zone(&self.inst, zone, &start, voicing, &self.shape, v, self.clock);
                 self.voices[slot].set_bend(self.bend);
                 if released {
-                    self.voices[slot].release();
+                    self.voices[slot].release(&self.inst);
                 }
             }
         }
@@ -287,6 +311,7 @@ impl<const V: usize> Pool<V> {
     /// Note-off for `tag`: its voices release (or wait for the pedal), and
     /// its key's release triggers play.
     pub fn note_off(&mut self, tag: NoteTag) {
+        let inst = &self.inst;
         for (v, p) in self.voices.iter_mut().zip(self.pending.iter_mut()) {
             if let Some(Pending::Zone { start, released, .. }) = p.as_mut() {
                 if start.tag.matches(&tag) {
@@ -298,7 +323,7 @@ impl<const V: usize> Pool<V> {
                     v.held = false;
                     v.sustained = true;
                 } else {
-                    v.release();
+                    v.release(inst);
                 }
             }
         }
@@ -324,10 +349,11 @@ impl<const V: usize> Pool<V> {
         if down {
             return;
         }
+        let inst = &self.inst;
         for v in self.voices.iter_mut() {
             if v.active() && v.sustained {
                 v.sustained = false;
-                v.release();
+                v.release(inst);
             }
         }
         for k in 0..128 {
@@ -368,15 +394,17 @@ impl<const V: usize> Pool<V> {
 
     /// Choke every sounding voice of articulation `art`.
     pub fn choke(&mut self, art: usize) {
+        let inst = &self.inst;
         for v in self.voices.iter_mut().filter(|v| v.active() && usize::from(v.articulation) == art) {
-            v.fade_out(false);
+            v.fade_out(inst, false);
         }
     }
 
     /// Choke every voice of the note `tag` names.
     pub fn choke_note(&mut self, tag: NoteTag) {
+        let inst = &self.inst;
         for v in self.voices.iter_mut().filter(|v| v.active() && v.tag.matches(&tag)) {
-            v.fade_out(false);
+            v.fade_out(inst, false);
         }
     }
 

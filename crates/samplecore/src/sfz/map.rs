@@ -389,6 +389,34 @@ pub fn build(
     if !errors.is_empty() {
         return Err(errors);
     }
+    // A streamed sample keeps in memory every frame a voice may jump to:
+    // its loop (and the crossfade's lead-in), the frames after a sustain
+    // loop's end, and the head of an offset start.
+    let g = crate::interp::HALF + 2;
+    for z in &zones {
+        let s = &mut samples[z.sample as usize];
+        if s.file.is_none() {
+            continue;
+        }
+        let mut spans = Vec::new();
+        if z.offset as usize > s.resident_frames() {
+            spans.push(((z.offset as usize).saturating_sub(g), z.offset as usize + crate::streaming::PRELOAD));
+        }
+        if let Some(l) = z.looping {
+            spans.push(((l.start - l.xfade) as usize - g.min((l.start - l.xfade) as usize), l.end as usize + g));
+            if l.sustain {
+                spans.push((l.end as usize, l.end as usize + crate::streaming::PRELOAD));
+            }
+        }
+        for (a, b) in spans {
+            if let Err(e) = s.make_resident(a, b) {
+                errors.push(SfzError::at(base, 0, "sample", e));
+            }
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
     let slots = slots_of(&specs.iter().map(|(s, _)| s.clone()).collect::<Vec<_>>());
     let spec = ArticulationSpec { name: name.into(), piece: 0, layering: Layering::Ranges, slots };
     Instrument::build(name, samples, zones, vec![spec])
