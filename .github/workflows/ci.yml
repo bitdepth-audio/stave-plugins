@@ -63,6 +63,16 @@ jobs:
       - run: rustup toolchain install && rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@v2
         with: { key: "shard-${{ matrix.shard }}-of-3", cache-on-failure: true }
+      # Splinter's one-shots are not in git: they are rebuilt from their
+      # pinned, sha256-checked sources and cached by that provenance;
+      # build.rs then checks each against its manifest row.
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: plugins/splinter/samples/*/*.wav
+          key: splinter-samples-${{ hashFiles('plugins/splinter/samples/*.csv', 'plugins/splinter/tools/samples.py') }}
+      - run: scripts/splinter-samples.sh
       - uses: taiki-e/install-action@v2.90.3
         with: { tool: nextest@0.9.148 }
       - name: This shard's packages
@@ -90,6 +100,14 @@ jobs:
       # stable would turn every cache cold whenever the image updates it.
       - run: rustup toolchain install && rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@v2
+      # Splinter's one-shots, as in the test job.
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: plugins/splinter/samples/*/*.wav
+          key: splinter-samples-${{ hashFiles('plugins/splinter/samples/*.csv', 'plugins/splinter/tools/samples.py') }}
+      - run: scripts/splinter-samples.sh
       - name: Install clap-validator
         run: command -v clap-validator || cargo install --locked --git https://github.com/free-audio/clap-validator.git --tag 0.4.1 clap-validator
       - name: Cache VST3 SDK build

@@ -21,6 +21,7 @@ members = [
     "plugins/vault",
     "plugins/multiband-comp/profile",
     "conformance",
+    "plugins/splinter",
 ]
 
 [workspace.package]

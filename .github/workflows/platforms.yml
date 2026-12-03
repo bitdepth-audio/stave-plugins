@@ -52,6 +52,15 @@ jobs:
       - run: rustup toolchain install && rustup toolchain uninstall stable
       - uses: Swatinem/rust-cache@v2
         with: { key: "shard-${{ matrix.shard }}-of-${{ matrix.of }}", cache-on-failure: true }
+      # Splinter's one-shots are not in git: rebuilt from their pinned,
+      # sha256-checked sources (scripts/splinter-samples.sh), as in ci.yml.
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: plugins/splinter/samples/*/*.wav
+          key: splinter-samples-${{ hashFiles('plugins/splinter/samples/*.csv', 'plugins/splinter/tools/samples.py') }}
+      - run: scripts/splinter-samples.sh
       - uses: taiki-e/install-action@v2.90.3
         with: { tool: nextest@0.9.148 }
       - name: This shard's packages
