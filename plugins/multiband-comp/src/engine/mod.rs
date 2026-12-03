@@ -89,7 +89,7 @@ impl Plugin for MultibandComp {
     /// probes a predicate.
     const LAYOUTS: &'static [Layout] = &[
         Layout {
-            aux: &[Aux {
+            aux_in: &[Aux {
                 name: "sidechain",
                 channels: Channels::Stereo,
             }],
@@ -165,7 +165,7 @@ impl Plugin for MultibandComp {
         // The external sidechain, read in the lane loop straight off its
         // aux bus.
         let sidechain = block
-            .aux(0)
+            .aux_in(0)
             .filter(|aux| p.external_sidechain.value() && aux.channel_count() > 0)
             .map(|aux| (aux.channel(0), aux.channel(if aux.channel_count() > 1 { 1 } else { 0 })));
         let live = sidechain.is_some();

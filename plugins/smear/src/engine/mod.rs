@@ -95,7 +95,7 @@ impl Plugin for Smear {
     /// stereo pair is bit-pinned through it.
     const LAYOUTS: &'static [Layout] = &[
         Layout::STEREO,
-        Layout { input: Some(Channels::Surround51), output: Channels::Surround51, aux: &[] },
+        Layout { input: Some(Channels::Surround51), output: Channels::Surround51, aux_in: &[], aux_out: &[] },
     ];
     type Params = SmearParams;
 
