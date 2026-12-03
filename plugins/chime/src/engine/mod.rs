@@ -374,7 +374,11 @@ impl Plugin for Chime {
         let ensemble = &mut self.ensemble;
         self.voices_cost.measure(frames, || block.lanes::<2>().run(|fr| {
             for event in notes.due(fr.index()) {
-                let EventKind::Note(note) = event.kind;
+                // Notes only: expression has no voice here. Irrefutable against the
+                // pinned v0.5.0 (no `EventKind::Expression` yet), hence the allow;
+                // drop it at the next bump-framework.sh.
+                #[allow(irrefutable_let_patterns)]
+                let EventKind::Note(note) = event.kind else { continue };
                 let voice = note.voice_event(hz_of_key);
                 if let VoiceEvent::On { hz, velocity, .. } = voice {
                     ensemble.note_on(Hz::new(hz), velocity);
