@@ -1,6 +1,8 @@
-//! The sampled drum voice, shaped as docs/drums/design.md's hit model so
-//! it lifts into `drumcore` unchanged: nothing here knows Splinter's
-//! articulations, keys or params.
+//! samplecore: Bitdepth's one sample-playback engine (docs/sampler/design.md).
+//! Splinter, Mosaic and Quiver play through it, and the drum products
+//! (docs/drums/design.md) build on it. Drums trigger it with the hit model
+//! `(piece, articulation, velocity, position, seed)`; nothing here knows any
+//! product's articulations, keys or params.
 //!
 //! ```text
 //! hit.rs          Hit: (piece, articulation, velocity, position, seed)

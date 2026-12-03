@@ -22,6 +22,7 @@ members = [
     "plugins/multiband-comp/profile",
     "conformance",
     "plugins/splinter",
+    "crates/samplecore",
 ]
 
 [workspace.package]

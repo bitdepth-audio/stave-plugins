@@ -1,0 +1,14 @@
+[package]
+name = "samplecore"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Bitdepth's one sample-playback engine: hits and notes in, sampled voices out (Splinter, Mosaic, Quiver)."
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true
