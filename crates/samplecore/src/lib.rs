@@ -18,6 +18,8 @@
 //! envelope.rs     Ahdsr: a melodic zone's amp and filter envelopes
 //! voice.rs        SampleVoice: one drum hit or one zone sounding
 //! pool.rs         Pool: the voices, steals, chokes, note-offs, the pedal
+//! sfz/            SFZ, the interchange format: the subset in, refusals out
+//! state.rs        what a sampler saves: SFZ text and its samples' fingerprints
 //! ```
 //!
 //! Realtime contract: an [`Instrument`] is built and shared (`Arc`) before
@@ -33,6 +35,8 @@ mod pool;
 mod round_robin;
 mod sample;
 mod seed;
+pub mod sfz;
+pub mod state;
 mod variation;
 mod velocity;
 mod voice;
