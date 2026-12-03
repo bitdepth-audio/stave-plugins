@@ -24,11 +24,18 @@ fi
 WORK="${RUNNER_TEMP:-$ROOT/target}/splinter-samples"
 rm -rf "$WORK/out"
 mkdir -p "$WORK"
-if [[ ! -x "$WORK/venv/bin/python" ]]; then
-  python3 -m venv "$WORK/venv"
-  "$WORK/venv/bin/pip" install --quiet numpy==2.5.5 soundfile==0.14.0
+# The venv's interpreter: bin/ on Unix, Scripts/ on Windows.
+venv_python() {
+  if [[ -x "$WORK/venv/bin/python" ]]; then echo "$WORK/venv/bin/python"; else echo "$WORK/venv/Scripts/python.exe"; fi
+}
+if [[ ! -x "$(venv_python)" ]]; then
+  py=python3
+  command -v python3 >/dev/null && python3 -c '' 2>/dev/null || py=python
+  "$py" -m venv "$WORK/venv"
+  "$(venv_python)" -m pip install --quiet numpy==2.5.5 soundfile==0.14.0
 fi
-"$WORK/venv/bin/python" -I "$ROOT/plugins/splinter/tools/samples.py" fetch "$WORK/src" --origins "$SAMPLES/origins.csv"
-"$WORK/venv/bin/python" -I "$ROOT/plugins/splinter/tools/samples.py" build "$WORK/src" "$WORK/out"
+PY=$(venv_python)
+"$PY" -I "$ROOT/plugins/splinter/tools/samples.py" fetch "$WORK/src" --origins "$SAMPLES/origins.csv"
+"$PY" -I "$ROOT/plugins/splinter/tools/samples.py" build "$WORK/src" "$WORK/out"
 (cd "$WORK/out" && find . -name '*.wav' -exec sh -c 'mkdir -p "$1/$(dirname "$2")" && cp "$2" "$1/$2"' _ "$SAMPLES" {} \;)
 echo "splinter samples: rebuilt $(find "$SAMPLES" -name '*.wav' | wc -l | tr -d ' ') of $expected"

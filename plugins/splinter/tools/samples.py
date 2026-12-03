@@ -143,7 +143,7 @@ def download(name, path, dest, sha=None):
         os.makedirs(os.path.dirname(target), exist_ok=True)
         with get(raw_url(name, path)) as r, open(target + ".part", "wb") as f:
             f.write(r.read())
-        os.rename(target + ".part", target)
+        os.replace(target + ".part", target)
     if sha is not None and sha256(target) != sha:
         raise SystemExit(f"{name}/{path}: sha256 {sha256(target)} is not the recorded {sha}")
 
