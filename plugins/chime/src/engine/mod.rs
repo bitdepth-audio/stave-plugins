@@ -86,16 +86,19 @@ pub struct ChimeVoice {
     decay_scale: f32,
     /// Per-slot lag states (the shaping chain's memory).
     lags: [f32; 4],
-    /// The channel's bend, semitones: its target and glide.
+    /// The channel's bend, semitones.
     bend_target: f32,
-    bend: f32,
+    /// Where `pitch_st` glides: the matrix's displacement plus the
+    /// channel's bend (block and event rate, so a frame glides one
+    /// value, as before the bend existed).
+    pitch_goal: f32,
     /// The timbre blend's two waveforms, phase-locked to `osc` from the
     /// note's first timbre on.
     sine: Osc,
     saw: Osc,
     blending: bool,
-    /// Frames since the note began, and how many its attack takes.
-    since_on: u32,
+    /// How many frames the attack takes (`sources.age` counts the
+    /// note's frames).
     attack_frames: u32,
     sample_rate: f32,
     /// The frequency the oscillators run at now.
@@ -137,11 +140,10 @@ impl ChimeVoice {
             decay_scale: 1.0,
             lags: [0.0; 4],
             bend_target: 0.0,
-            bend: 0.0,
+            pitch_goal: 0.0,
             sine: Osc::new(Waveform::Sine),
             saw: Osc::new(Waveform::Saw),
             blending: false,
-            since_on: 0,
             attack_frames: 0,
             sample_rate: 48_000.0,
             now_hz: 0.0,
@@ -180,6 +182,12 @@ impl ChimeVoice {
         self.osc.set_waveform(waveform);
     }
 
+    /// The channel's bend, semitones (event rate).
+    fn set_bend(&mut self, semitones: f32) {
+        self.bend_target = semitones;
+        self.pitch_goal = self.pitch_st_target + semitones;
+    }
+
     /// Evaluate the routes for THIS voice (per-voice sources read
     /// the voice's own state) and set the displacement targets.
     fn apply_routes(&mut self, routes: &Routes, sv: &matrix::SrcValues) {
@@ -187,6 +195,7 @@ impl ChimeVoice {
         let (pitch, level_db, decay_oct) = matrix::evaluate(routes, sv, &mut lags);
         self.lags = lags;
         self.pitch_st_target = pitch;
+        self.pitch_goal = pitch + self.bend_target;
         self.level_db_target = level_db;
         let scale = decay_oct.exp2();
         if (scale - self.decay_scale).abs() > 1e-3 {
@@ -212,11 +221,12 @@ impl Voice for ChimeVoice {
         self.env.reset();
         self.osc.reset();
         self.sources.velocity = 0.0;
-        self.pitch_st = 0.0;
+        // The channel's bend holds through a reset, at once.
+        self.pitch_st = self.bend_target;
         self.level_db = 0.0;
         self.pitch_st_target = 0.0;
+        self.pitch_goal = self.bend_target;
         self.level_db_target = 0.0;
-        self.bend = self.bend_target;
         self.blending = false;
         self.bent = false;
     }
@@ -226,7 +236,6 @@ impl Voice for ChimeVoice {
         self.osc.reset(); // same attack every time: reproducible by construction
         self.now_hz = hz;
         self.blending = false;
-        self.since_on = 0;
         self.bent = false;
         self.tuned_st = 0.0;
         (self.pressed, self.pressure_gain) = (1.0, 1.0);
@@ -245,8 +254,26 @@ impl Voice for ChimeVoice {
     fn level(&self) -> f32 {
         self.env.level() * self.sources.velocity
     }
+    /// A note no expression has touched: the plain path, as Chime
+    /// played before per-note expression (the channel's bend rides in
+    /// `pitch_goal`).
     fn tick(&mut self) -> (f32, f32) {
-        self.tick_expressive(&stave::NoteExpressions::new())
+        self.sources.tick();
+        // Displacements glide toward their block-rate targets; the
+        // glide is the anti-zipper, not the modulation (routes are
+        // the modulation).
+        self.pitch_st += self.glide * (self.pitch_goal - self.pitch_st);
+        self.level_db += self.glide * (self.level_db_target - self.level_db);
+        if self.pitch_st.abs() > 1e-4 {
+            self.osc.set_frequency(hz(self.hz * (self.pitch_st / 12.0).exp2()));
+        }
+        let g = if self.level_db.abs() > 1e-4 {
+            db_to_amp(self.level_db)
+        } else {
+            1.0
+        };
+        let y = self.osc.next() * self.env.next() * self.sources.velocity * g;
+        (y, y)
     }
 
     const EXPRESSIVE: bool = true;
@@ -256,14 +283,13 @@ impl Voice for ChimeVoice {
         // Displacements glide toward their block-rate targets; the
         // glide is the anti-zipper, not the modulation (routes are
         // the modulation). The note's own pitch comes smoothed.
-        self.pitch_st += self.glide * (self.pitch_st_target - self.pitch_st);
+        self.pitch_st += self.glide * (self.pitch_goal - self.pitch_st);
         self.level_db += self.glide * (self.level_db_target - self.level_db);
-        self.bend += self.glide * (self.bend_target - self.bend);
-        let bend = self.bend + x.get(X::Pitch);
-        self.bent |= bend != 0.0;
-        // Unbent, exactly the matrix's retune as it always was.
+        let note = x.get(X::Pitch);
+        self.bent |= note != 0.0;
+        // Until the note bends, the plain path's retune.
         let retune = if self.bent {
-            let st = self.pitch_st + bend;
+            let st = self.pitch_st + note;
             ((st - self.tuned_st).abs() > RETUNE_ST || (st == 0.0 && self.tuned_st != 0.0)).then(|| {
                 self.tuned_st = st;
                 self.hz * (st / 12.0).exp2()
@@ -303,11 +329,10 @@ impl Voice for ChimeVoice {
             self.osc.next()
         };
         let mut y = wave * self.env.next() * self.sources.velocity * g;
-        self.since_on = self.since_on.saturating_add(1);
         if x.touched(X::Pressure) {
             // −18 dB at no pressure, 0 dB at full, taking hold over the
             // 20 ms after the attack: the strike is never cut.
-            let past = self.since_on.saturating_sub(self.attack_frames) as f32;
+            let past = self.sources.age.saturating_sub(self.attack_frames) as f32;
             let hold = (past / (PRESSURE_ONSET_S * self.sample_rate)).min(1.0);
             let pressure = x.get(X::Pressure);
             if (pressure - self.pressed).abs() > REPRESS || (pressure != self.pressed && (pressure == 0.0 || pressure == 1.0)) {
@@ -431,7 +456,7 @@ impl Plugin for Chime {
         self.rack.reset();
         self.expression.reset();
         for v in self.rack.voices_mut() {
-            v.bend_target = 0.0;
+            v.set_bend(0.0);
         }
     }
 
@@ -534,7 +559,7 @@ impl Plugin for Chime {
                 if (expression.bend, expression.bend_range()) != bend {
                     let st = expression.bend_semitones(BEND_SEMITONES) as f32;
                     for v in rack.voices_mut() {
-                        v.bend_target = st;
+                        v.set_bend(st);
                     }
                 }
             }
