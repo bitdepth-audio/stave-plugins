@@ -344,6 +344,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "samplecore"
+version = "0.0.1"
+
+[[package]]
 name = "scoped-tls"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -721,6 +725,7 @@ dependencies = [
 name = "stave-splinter-vst3"
 version = "0.0.1"
 dependencies = [
+ "samplecore",
  "stave",
  "stave-test",
 ]

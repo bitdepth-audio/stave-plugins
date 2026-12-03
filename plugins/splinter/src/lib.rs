@@ -12,8 +12,8 @@
 //!                the kit bus (tone, room, output)
 //! library.rs   the bundled samples, decoded once and shared; load errors
 //! editor.rs    the face, a pure function of params (+ the load status)
-//! engine/      the sampled drum voice, shaped as docs/drums/design.md's
-//!                hit model so it lifts into drumcore unchanged
+//! engine       samplecore (crates/samplecore), the shared sample engine,
+//!                re-exported under its old name
 //! samples/     manifest.csv (one row per one-shot: license, sha256,
 //!                checked by build.rs), origins.csv (every source file at
 //!                a pinned commit, with its sha256), CREDITS.md; the WAVs
@@ -23,7 +23,7 @@
 //! ```
 
 mod editor;
-pub mod engine;
+pub use samplecore as engine;
 pub mod kit;
 pub mod library;
 mod params;

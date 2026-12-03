@@ -1,5 +1,5 @@
-//! The drum voice's own laws (engine/, the part that lifts into
-//! drumcore): round robin never repeats and is a function of the seed,
+//! The drum voice's own laws (moved here from Splinter's engine/, which
+//! drumcore builds on): round robin never repeats and is a function of the seed,
 //! micro-variation is seeded and bounded, velocity layers crossfade at
 //! equal power, and the pool chokes and steals without dropping a hit.
 //! Properties run over thousands of seeds; the set is synthetic so the
@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use stave_splinter_vst3::engine::{
+use samplecore::{
     layer_mix, stream, Articulation, Drums, Hit, Layer, RoundRobin, SampleSet, Take, Variation, Voicing,
 };
 
@@ -143,7 +143,7 @@ fn velocity_layers_crossfade_at_equal_power() {
                 assert!(m.lower == 0 && m.lower_gain <= 1.0);
             }
             // Continuity: what each layer contributes moves smoothly.
-            let contrib = |m: &stave_splinter_vst3::engine::LayerMix, l: usize| {
+            let contrib = |m: &samplecore::LayerMix, l: usize| {
                 (if m.lower == l { m.lower_gain } else { 0.0 }) + (if m.upper == l && m.upper != m.lower { m.upper_gain } else { 0.0 })
             };
             for l in 0..layers {

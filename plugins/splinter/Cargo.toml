@@ -13,6 +13,7 @@ build = "build.rs"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+samplecore = { path = "../../crates/samplecore" }
 stave.workspace = true
 
 [dev-dependencies]
