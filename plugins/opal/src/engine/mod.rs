@@ -469,10 +469,7 @@ impl Plugin for Opal {
         let ensemble = &mut self.ensemble;
         self.voices_cost.measure(frames, || block.lanes::<2>().run(|fr| {
             for event in notes.due(fr.index()) {
-                // Notes only: expression has no voice here. Irrefutable against the
-                // pinned v0.5.0 (no `EventKind::Expression` yet), hence the allow;
-                // drop it at the next bump-framework.sh.
-                #[allow(irrefutable_let_patterns)]
+                // Notes only: expression has no voice here.
                 let EventKind::Note(note) = event.kind else { continue };
                 let voice = note.voice_event(hz_of_key);
                 if let VoiceEvent::On { hz, velocity, .. } = voice {
