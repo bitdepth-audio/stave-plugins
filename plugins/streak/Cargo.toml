@@ -1,0 +1,23 @@
+[package]
+name = "stave-streak-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Stave Streak — pixel sorting for sound: grains sorted into streaks inside a threshold mask."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stave.workspace = true
+
+[dev-dependencies]
+stave-host.workspace = true
+stave-measure.workspace = true
+stave-test.workspace = true
+
+[lints]
+workspace = true

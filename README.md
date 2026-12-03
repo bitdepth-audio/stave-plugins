@@ -30,6 +30,7 @@ Steinberg VST3 validator and clap-validator
 | Stave Vault | reverb | a synthesized room (live image-source early field) into a nonlinear Hadamard FDN tank |
 | Stave Engram | reverb | a reverb with associative memory: attention over remembered grains of your playing shapes the tail |
 | Stave Revenant | generative | an echo-state network that learns your playing online and keeps playing when you stop |
+| Stave Streak | granular | pixel sorting for sound: grains in a threshold mask re-laid by loudness, brightness, pitch or noise, the rest untouched |
 | Stave Aeolian | resonator | a sympathetic string harp: twelve plucked-string voices that ring with what you play |
 | Stave Anvil | amp | a multiband metalcore amp head: parallel triode cascades, push-pull power, per-band saturation |
 | Stave Halo | amp | a high-headroom clean amp whose attack can stay cleaner than its sustain |

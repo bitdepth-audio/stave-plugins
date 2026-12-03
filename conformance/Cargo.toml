@@ -33,6 +33,7 @@ stave-ribbon-vst3 = { path = "../plugins/ribbon" }
 stave-saga-vst3 = { path = "../plugins/saga" }
 stave-smear-vst3 = { path = "../plugins/smear" }
 stave-splinter-vst3 = { path = "../plugins/splinter" }
+stave-streak-vst3 = { path = "../plugins/streak" }
 stave-tolex-vst3 = { path = "../plugins/tolex" }
 stave-vault-vst3 = { path = "../plugins/vault" }
 

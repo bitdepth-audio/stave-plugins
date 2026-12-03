@@ -656,7 +656,7 @@ dependencies = [
  "stave-ribbon-vst3",
  "stave-saga-vst3",
  "stave-smear-vst3",
- "stave-splinter-vst3",
+ "stave-streak-vst3",
  "stave-tolex-vst3",
  "stave-vault-vst3",
 ]
@@ -717,10 +717,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "stave-splinter-vst3"
+name = "stave-streak-vst3"
 version = "0.0.1"
 dependencies = [
  "stave",
+ "stave-host",
+ "stave-measure",
  "stave-test",
 ]
 
