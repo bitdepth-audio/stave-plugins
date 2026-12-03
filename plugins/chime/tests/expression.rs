@@ -5,8 +5,9 @@
 //! * pressure scales the sustain from −18 dB (none) to 0 dB (full) and
 //!   never the attack; a note with no expression is unchanged;
 //! * timbre blends sine (0) to saw (1);
-//! * the same score through MPE MIDI, and through stave-host as a VST3
-//!   (note expression values), renders the same as the direct one.
+//! * the same score through MPE MIDI, and through stave-host as CLAP
+//!   (note expressions) and as a VST3 (note expression values), renders
+//!   the same as the direct one.
 
 use stave::mpe::Decoder;
 use stave::{Event, NoteEvent, NoteExpressionKind as X, NoteRef};
@@ -231,19 +232,10 @@ fn mpe_midi_plays_the_same_score() {
     );
 }
 
-#[test]
-fn hosted_as_a_vst3_it_plays_the_same_score() {
-    use stave_host::config::HostConfig;
-    use stave_host::plugin::LoadedPlugin;
-    use stave_host::realtime::{Block, Processor};
-    let config = HostConfig {
-        max_block: std::num::NonZeroUsize::new(BLOCK).unwrap(),
-        ..HostConfig::default()
-    };
-    let (mut p, _c) =
-        LoadedPlugin::from_entry_points(stave_host::entry_points!(stave_chime_vst3), config)
-            .expect("chime loads")
-            .split();
+/// The chord with C4 bent +2 st, played by stave-host through `p`'s
+/// own per-note input, against the direct render: the worst difference.
+fn hosted_against_direct(p: &mut dyn stave_host::realtime::Processor) -> f32 {
+    use stave_host::realtime::Block;
     let score = [(0, on(60, 1)), (0, on(67, 2)), (8, x(1, X::Pitch, 2.0))];
     let mut hosted = Vec::new();
     for b in 0..60 {
@@ -258,10 +250,40 @@ fn hosted_as_a_vst3_it_plays_the_same_score() {
         hosted.extend_from_slice(&out[0]);
     }
     let direct = render(&[], &score, 60);
-    let worst = hosted
+    hosted
         .iter()
         .zip(&direct)
         .map(|(a, b)| (a - b).abs())
-        .fold(0.0f32, f32::max);
-    assert!(worst <= 1e-6, "hosted and direct differ by {worst:e}");
+        .fold(0.0f32, f32::max)
+}
+
+fn host_config() -> stave_host::config::HostConfig {
+    stave_host::config::HostConfig {
+        max_block: std::num::NonZeroUsize::new(BLOCK).unwrap(),
+        ..stave_host::config::HostConfig::default()
+    }
+}
+
+#[test]
+fn hosted_as_a_vst3_it_plays_the_same_score() {
+    use stave_host::plugin::LoadedPlugin;
+    let (mut p, _c) =
+        LoadedPlugin::from_entry_points(stave_host::entry_points!(stave_chime_vst3), host_config())
+            .expect("chime loads")
+            .split();
+    let worst = hosted_against_direct(&mut p);
+    assert!(worst <= 1e-6, "VST3 note expression and direct differ by {worst:e}");
+}
+
+#[test]
+fn hosted_as_clap_it_plays_the_same_score() {
+    use stave_host::clap::ClapInstance;
+    // SAFETY: Chime's `clap_entry` is a `clap_plugin_entry` (stave-clap
+    // asserts its layout against the C header).
+    let entry = unsafe { &*std::ptr::addr_of!(stave_chime_vst3::clap_entry).cast() };
+    let (mut p, _c) = ClapInstance::from_entry(entry, host_config())
+        .expect("chime opens as CLAP")
+        .split();
+    let worst = hosted_against_direct(&mut p);
+    assert!(worst <= 1e-6, "CLAP note expression and direct differ by {worst:e}");
 }
