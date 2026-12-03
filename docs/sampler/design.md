@@ -11,7 +11,7 @@ Both instruments, Splinter, and later Stamp and Kiln play samples through **`sam
 
 On Stamp: Quiver is the engine and face that Stamp needs. I propose that Stamp ships as Quiver with Foundry-made factory kits, unless the drums owner wants a separate face. Nothing below blocks either choice.
 
-Base: stave-plugins `main` at c0d2e7e, framework pinned at stave v0.5.0. Bloom work, in phase 2, bases on stave `bloom/engine-exec`.
+Base: stave-plugins `main`, framework pinned at stave v0.5.0. Bloom work, in phase 2, bases on stave `main` (which now carries the merged Bloom branch).
 
 ## 1. Data model
 
