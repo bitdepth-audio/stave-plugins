@@ -247,7 +247,10 @@ impl Plugin for Splinter {
         self.voices_cost.measure(frames, || {
             block.lanes::<2>().run(|fr| {
                 for event in notes.due(fr.index()) {
-                    let EventKind::Note(note) = event.kind;
+                    // Notes only: drums have no expression. Irrefutable against the
+                    // pinned v0.5.0, hence the allow; drop it at the next bump-framework.sh.
+                    #[allow(irrefutable_let_patterns)]
+                    let EventKind::Note(note) = event.kind else { continue };
                     let (Some(d), Some(k)) = (drums.as_mut(), kit::articulation_for_key(note.key)) else {
                         continue;
                     };
