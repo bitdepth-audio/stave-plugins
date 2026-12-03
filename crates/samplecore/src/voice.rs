@@ -178,6 +178,26 @@ impl Ring {
         }
     }
 
+    /// The read at `pos` from one contiguous piece (memory or the ring),
+    /// when there is one; `limit` = a loop end the window must not cross.
+    #[inline]
+    fn fast(&mut self, s: &Sample, c: usize, pos: f64, step: f64, limit: Option<isize>) -> Option<f32> {
+        let (first, n) = interp::span(pos, step);
+        if limit.is_some_and(|e| first + n as isize > e) {
+            return None;
+        }
+        if let Some((base, x)) = s.contiguous(first, n) {
+            return interp::read_from(x, base, usize::from(s.channels), c, pos, step);
+        }
+        let b = self.bank.as_ref()?;
+        if !self.on || first < self.start as isize || first as u64 + n as u64 > self.end {
+            return None;
+        }
+        let k = first as u64 - self.start;
+        let x = b.window(self.slot, self.gen, k, n, &mut self.avail)?;
+        interp::read_from(x, first, b.channels(), c, pos, step)
+    }
+
     /// After a tick at `pos`: release what is behind, count a late frame.
     #[inline]
     fn settle(&mut self, pos: f64) {
@@ -569,24 +589,28 @@ impl SampleVoice {
         let z = &inst.zones[self.reads[0].zone as usize];
         let s = &inst.samples[z.sample as usize];
         let ring = &mut self.ring;
-        let pos = self.pos;
+        let (pos, step) = (self.pos, self.step);
         match self.looping {
             Some(l) if !l.exit_at_wrap || pos < l.end => {
                 let (end, len) = (l.end as isize, l.len as isize);
-                let wrapped = |ring: &mut Ring, j: isize| ring.fetch(s, if j >= end { j - len } else { j }, c);
+                let wrapped = |ring: &mut Ring, p: f64| {
+                    ring.fast(s, c, p, step, Some(end))
+                        .unwrap_or_else(|| interp::read(|j| ring.fetch(s, if j >= end { j - len } else { j }, c), p, step))
+                };
                 let tail = l.end - l.xfade;
                 if l.xfade > 0.0 && pos >= tail {
                     // Equal gain: a loop's two ends are the same sound,
                     // correlated, so their sum holds level linearly.
                     let g_in = ((pos - tail) / l.xfade) as f32;
-                    let a = interp::read(|j| wrapped(ring, j), pos);
-                    let b = interp::read(|j| ring.fetch(s, j, c), pos - l.len);
+                    let a = wrapped(ring, pos);
+                    let back = pos - l.len;
+                    let b = ring.fast(s, c, back, step, None).unwrap_or_else(|| interp::read(|j| ring.fetch(s, j, c), back, step));
                     a * (1.0 - g_in) + b * g_in
                 } else {
-                    interp::read(|j| wrapped(ring, j), pos)
+                    wrapped(ring, pos)
                 }
             }
-            _ => interp::read(|j| ring.fetch(s, j, c), pos),
+            _ => ring.fast(s, c, pos, step, None).unwrap_or_else(|| interp::read(|j| ring.fetch(s, j, c), pos, step)),
         }
     }
 
@@ -614,7 +638,7 @@ impl SampleVoice {
         for r in &self.reads {
             if r.gain != 0.0 {
                 let s = &inst.samples[inst.zones[r.zone as usize].sample as usize];
-                x += r.gain * s.at(self.pos, 0);
+                x += r.gain * s.at(self.pos, 0, self.step);
             }
         }
         self.pos += self.step;
