@@ -9,7 +9,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use crate::engine::{wav, Articulation, Layer, SampleSet};
+use crate::engine::{wav, Instrument, KitArticulation};
 use crate::kit::ARTICULATIONS;
 
 mod bundled {
@@ -19,10 +19,10 @@ mod bundled {
 
 pub use bundled::BUNDLED;
 
-static SHARED: OnceLock<Result<Arc<SampleSet>, String>> = OnceLock::new();
+static SHARED: OnceLock<Result<Arc<Instrument>, String>> = OnceLock::new();
 
 /// The process's decoded kit, loading it on first use.
-pub fn shared() -> Result<Arc<SampleSet>, &'static str> {
+pub fn shared() -> Result<Arc<Instrument>, &'static str> {
     match SHARED.get_or_init(|| load(BUNDLED).map(Arc::new)) {
         Ok(set) => Ok(set.clone()),
         Err(e) => Err(e.as_str()),
@@ -38,7 +38,7 @@ pub fn error() -> Option<&'static str> {
 /// every articulation needs `<id>/<id>_v<L>_rr<R>.wav` with layers and
 /// round robins numbered from 1 without gaps, and every file must belong
 /// to an articulation.
-pub fn load(files: &[(&str, &[u8])]) -> Result<SampleSet, String> {
+pub fn load(files: &[(&str, &[u8])]) -> Result<Instrument, String> {
     let find = |path: &str| files.iter().find(|(p, _)| *p == path).copied();
     let mut used: Vec<&str> = Vec::with_capacity(files.len());
     let mut articulations = Vec::with_capacity(ARTICULATIONS.len());
@@ -49,7 +49,7 @@ pub fn load(files: &[(&str, &[u8])]) -> Result<SampleSet, String> {
             for r in 1.. {
                 let path = format!("{0}/{0}_v{l}_rr{r}.wav", a.id);
                 let Some((name, bytes)) = find(&path) else { break };
-                let take = wav::decode(bytes).map_err(|e| format!("{path}: {e}"))?;
+                let take = wav::decode_mono(bytes).map_err(|e| format!("{path}: {e}"))?;
                 if take.is_empty() {
                     return Err(format!("{path}: no audio"));
                 }
@@ -62,12 +62,12 @@ pub fn load(files: &[(&str, &[u8])]) -> Result<SampleSet, String> {
             if takes.is_empty() {
                 break;
             }
-            layers.push(Layer { takes: takes.into_boxed_slice() });
+            layers.push(takes);
         }
         if layers.is_empty() {
             return Err(format!("{}: missing sample {0}/{0}_v1_rr1.wav", a.id));
         }
-        articulations.push(Articulation { name: a.name, layers: layers.into_boxed_slice() });
+        articulations.push(KitArticulation { name: a.name.into(), piece: a.piece as u16, choke: a.choke, layers });
     }
     if used.len() != files.len() {
         let unused: Vec<&str> = files.iter().map(|(p, _)| *p).filter(|p| !used.contains(p)).collect();
@@ -76,5 +76,5 @@ pub fn load(files: &[(&str, &[u8])]) -> Result<SampleSet, String> {
             unused.join(", ")
         ));
     }
-    Ok(SampleSet { articulations: articulations.into_boxed_slice() })
+    Instrument::kit("Splinter", articulations).map_err(|e| e.to_string())
 }

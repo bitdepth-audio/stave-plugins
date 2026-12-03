@@ -7,50 +7,54 @@
 
 use std::sync::Arc;
 
-use samplecore::{
-    layer_mix, stream, Articulation, Drums, Hit, Layer, RoundRobin, SampleSet, Take, Variation, Voicing,
-};
+use samplecore::{layer_mix, stream, Hit, Instrument, KitArticulation, NoteTag, Pool, RoundRobin, Sample, Variation, Voicing};
 
 const RATE: f32 = 48_000.0;
 
 /// Takes that are told apart by their pitch: take t of layer l is a
 /// decaying sine at 300·(1 + t) + 37·l Hz, `len` frames.
-fn synthetic(layer: usize, takes: usize, len: usize) -> Layer {
-    Layer {
-        takes: (0..takes)
-            .map(|t| {
-                let hz = 300.0 * (1 + t) as f32 + 37.0 * layer as f32;
-                Take::new(
-                    RATE,
-                    (0..len)
-                        .map(|n| {
-                            let x = n as f32 / RATE;
-                            (core::f32::consts::TAU * hz * x).sin() * (-x * 20.0).exp()
-                        })
-                        .collect(),
-                )
-            })
-            .collect(),
-    }
+fn synthetic(layer: usize, takes: usize, len: usize) -> Vec<Sample> {
+    (0..takes)
+        .map(|t| {
+            let hz = 300.0 * (1 + t) as f32 + 37.0 * layer as f32;
+            Sample::mono(
+                RATE,
+                (0..len)
+                    .map(|n| {
+                        let x = n as f32 / RATE;
+                        (core::f32::consts::TAU * hz * x).sin() * (-x * 20.0).exp()
+                    })
+                    .collect(),
+            )
+        })
+        .collect()
 }
 
-fn set(spec: &[(usize, usize)]) -> Arc<SampleSet> {
-    Arc::new(SampleSet {
-        articulations: spec
-            .iter()
-            .map(|&(layers, takes)| Articulation {
-                name: "test",
-                layers: (0..layers).map(|l| synthetic(l, takes, 4_800)).collect(),
-            })
-            .collect(),
-    })
+/// A kit of `(layers, takes)` articulations in choke `groups`.
+fn kit(spec: &[(usize, usize)], groups: &[u8]) -> Arc<Instrument> {
+    let arts = spec
+        .iter()
+        .zip(groups)
+        .enumerate()
+        .map(|(i, (&(layers, takes), &choke))| KitArticulation {
+            name: "test".into(),
+            piece: i as u16,
+            choke,
+            layers: (0..layers).map(|l| synthetic(l, takes, 4_800)).collect(),
+        })
+        .collect();
+    Arc::new(Instrument::kit("test", arts).expect("a valid kit"))
+}
+
+fn set(spec: &[(usize, usize)]) -> Arc<Instrument> {
+    kit(spec, &vec![0; spec.len()])
 }
 
 fn hit(articulation: u16, velocity: f32, seed: u32) -> Hit {
     Hit { piece: articulation, articulation, velocity, position: 0.0, seed }
 }
 
-fn render<const V: usize>(d: &mut Drums<V>, frames: usize) -> Vec<f32> {
+fn render<const V: usize>(d: &mut Pool<V>, frames: usize) -> Vec<f32> {
     (0..frames).map(|_| d.tick().0).collect()
 }
 
@@ -161,11 +165,11 @@ fn velocity_layers_crossfade_at_equal_power() {
 fn the_same_performance_renders_identically() {
     let s = set(&[(3, 3), (2, 4)]);
     let play = || {
-        let mut d = Drums::<8>::new(s.clone(), &[0, 0]);
+        let mut d = Pool::<8>::new(s.clone());
         d.prepare(RATE);
         let mut out = Vec::new();
         for i in 0..40u32 {
-            d.trigger(hit((i % 2) as u16, 0.2 + 0.02 * i as f32, stream(i, 1)));
+            d.trigger(hit((i % 2) as u16, 0.2 + 0.02 * i as f32, stream(i, 1)), NoteTag::NONE);
             out.extend(render(&mut d, 900));
         }
         out
@@ -179,12 +183,12 @@ fn the_same_performance_renders_identically() {
 fn repeated_strokes_never_machine_gun() {
     // One take only, so every difference is the seeded variation.
     let s = set(&[(1, 1)]);
-    let mut d = Drums::<4>::new(s, &[0]);
+    let mut d = Pool::<4>::new(s);
     d.prepare(RATE);
     d.set_variation(1.0);
     let mut strokes = Vec::new();
     for i in 0..16u32 {
-        d.trigger(hit(0, 1.0, stream(i, 5)));
+        d.trigger(hit(0, 1.0, stream(i, 5)), NoteTag::NONE);
         strokes.push(render(&mut d, 4_800));
     }
     for i in 1..strokes.len() {
@@ -192,12 +196,12 @@ fn repeated_strokes_never_machine_gun() {
         assert!(diff > 1.0, "stroke {i} repeats stroke {} (diff {diff})", i - 1);
     }
     // At depth 0 the single take is the recording, every time.
-    let mut d = Drums::<4>::new(set(&[(1, 1)]), &[0]);
+    let mut d = Pool::<4>::new(set(&[(1, 1)]));
     d.prepare(RATE);
     d.set_variation(0.0);
-    d.trigger(hit(0, 1.0, 1));
+    d.trigger(hit(0, 1.0, 1), NoteTag::NONE);
     let a = render(&mut d, 4_800);
-    d.trigger(hit(0, 1.0, 2));
+    d.trigger(hit(0, 1.0, 2), NoteTag::NONE);
     let b = render(&mut d, 4_800);
     assert_eq!(a, b);
 }
@@ -205,11 +209,11 @@ fn repeated_strokes_never_machine_gun() {
 #[test]
 fn round_robin_reaches_the_voices() {
     let s = set(&[(1, 3)]);
-    let mut d = Drums::<8>::new(s, &[0]);
+    let mut d = Pool::<8>::new(s);
     d.prepare(RATE);
     let mut last = None;
     for i in 0..300u32 {
-        d.trigger(hit(0, 1.0, stream(i, 8)));
+        d.trigger(hit(0, 1.0, stream(i, 8)), NoteTag::NONE);
         let take = d.last_take(0);
         assert_ne!(take, last, "hit {i} reused take {take:?}");
         last = take;
@@ -219,13 +223,13 @@ fn round_robin_reaches_the_voices() {
 
 #[test]
 fn a_choke_group_damps_its_other_hits_within_40_ms() {
-    let s = set(&[(1, 1), (1, 1), (1, 1)]);
-    let mut d = Drums::<8>::new(s, &[1, 1, 0]);
+    let s = kit(&[(1, 1), (1, 1), (1, 1)], &[1, 1, 0]);
+    let mut d = Pool::<8>::new(s);
     d.prepare(RATE);
-    d.trigger(hit(0, 1.0, 1));
-    d.trigger(hit(2, 1.0, 2)); // not in the group: keeps ringing
+    d.trigger(hit(0, 1.0, 1), NoteTag::NONE);
+    d.trigger(hit(2, 1.0, 2), NoteTag::NONE); // not in the group: keeps ringing
     render(&mut d, 480);
-    d.trigger(hit(1, 1.0, 3));
+    d.trigger(hit(1, 1.0, 3), NoteTag::NONE);
     render(&mut d, (0.041 * RATE) as usize);
     assert_eq!(d.level(0), 0.0, "the choked hit is silent after 40 ms");
     assert!(d.level(1) > 0.0 && d.level(2) > 0.0);
@@ -234,14 +238,14 @@ fn a_choke_group_damps_its_other_hits_within_40_ms() {
 #[test]
 fn a_full_pool_steals_the_quietest_and_drops_nothing() {
     let s = set(&[(2, 3)]);
-    let mut d = Drums::<4>::new(s, &[0]);
+    let mut d = Pool::<4>::new(s);
     d.prepare(RATE);
     for (i, v) in [0.9f32, 0.1, 0.8, 0.7].iter().enumerate() {
-        d.trigger(hit(0, *v, i as u32 + 1));
+        d.trigger(hit(0, *v, i as u32 + 1), NoteTag::NONE);
     }
     render(&mut d, 10);
     assert_eq!(d.active_voices(), 4);
-    d.trigger(hit(0, 1.0, 9)); // steals the 0.1 hit
+    d.trigger(hit(0, 1.0, 9), NoteTag::NONE); // steals the 0.1 hit
     render(&mut d, (0.003 * RATE) as usize);
     assert_eq!(d.active_voices(), 4, "the stolen slot restarted with the new hit");
     assert!(d.level(0) > 0.0);
@@ -251,11 +255,11 @@ fn a_full_pool_steals_the_quietest_and_drops_nothing() {
 fn voicing_shapes_a_sounding_hit() {
     let s = set(&[(1, 1)]);
     let energy = |voicing: Voicing| {
-        let mut d = Drums::<2>::new(s.clone(), &[0]);
+        let mut d = Pool::<2>::new(s.clone());
         d.prepare(RATE);
         d.set_variation(0.0);
         d.set_voicing(0, voicing);
-        d.trigger(hit(0, 1.0, 1));
+        d.trigger(hit(0, 1.0, 1), NoteTag::NONE);
         let (mut l, mut r) = (0.0f32, 0.0f32);
         for _ in 0..4_800 {
             let (a, b) = d.tick();

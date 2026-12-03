@@ -9,6 +9,7 @@ description = "Bitdepth's one sample-playback engine: hits and notes in, sampled
 publish = false
 
 [dependencies]
+stave-dsp.workspace = true
 
 [lints]
 workspace = true

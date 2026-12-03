@@ -7,8 +7,8 @@
 
 use std::time::Instant;
 
-use stave_splinter_vst3::engine::{stream, Drums, Hit};
-use stave_splinter_vst3::kit::{self, ARTICULATIONS};
+use stave_splinter_vst3::engine::{stream, Hit, NoteTag, Pool};
+use stave_splinter_vst3::kit::ARTICULATIONS;
 use stave_splinter_vst3::{library, VOICES};
 
 const RATE: f32 = 48_000.0;
@@ -19,11 +19,11 @@ fn ns_per_sample(voices: usize) -> f64 {
     let bell = ARTICULATIONS.iter().position(|a| a.id == "bell").expect("a bell");
     let mut best = f64::MAX;
     for round in 0..7u32 {
-        let mut d = Drums::<VOICES>::new(set.clone(), &kit::choke_groups());
+        let mut d = Pool::<VOICES>::new(set.clone());
         d.prepare(RATE);
         for i in 0..voices as u32 {
             let seed = stream(round * 1_000 + i, 1);
-            d.trigger(Hit { piece: 9, articulation: bell as u16, velocity: 0.9, position: 0.0, seed });
+            d.trigger(Hit { piece: 9, articulation: bell as u16, velocity: 0.9, position: 0.0, seed }, NoteTag::NONE);
         }
         assert_eq!(d.active_voices(), voices);
         let start = Instant::now();
