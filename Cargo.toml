@@ -62,7 +62,14 @@ lto = "fat"
 codegen-units = 1
 # Unwind, not abort: the format wrappers catch a plugin panic at the entry
 # point (`PanicGuard`) so it silences the instance instead of the DAW.
-strip = "symbols"
+#
+# No rustc strip: on macOS rustc strips with its bundled llvm-objcopy,
+# whose Mach-O output leaves the LINKEDIT string pool unaligned, and
+# macOS 27's dyld refuses to load it ("mis-aligned LINKEDIT string
+# pool"; older dyld, as on CI's runners, let it pass). The bundle
+# scripts strip local symbols with the system's `strip -x` before
+# signing (scripts/lib/bundle-common.sh), which dyld accepts.
+strip = false
 
 [profile.dev]
 opt-level = 1
