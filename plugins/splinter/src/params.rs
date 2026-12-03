@@ -1,6 +1,7 @@
 //! Splinter's typed parameter table. Ids are FOREVER: pick once, never
 //! reuse or renumber. Globals are 1–9; articulation `k` (kit order) owns
-//! 100 + 10·k + 1..=4 (level, pitch, decay, pan).
+//! 100 + 10·k + 1..=4 (level, pitch, decay, pan); new articulations only
+//! ever append, so every existing id keeps its meaning.
 
 use stave::prelude::*;
 
@@ -28,7 +29,8 @@ macro_rules! strip_names {
 /// Host-visible names per strip, in kit order (`kit::ARTICULATIONS[k].id`).
 pub const STRIP_NAMES: [[&str; 4]; COUNT] = strip_names!(
     "rimshot", "xstick", "rimtip", "rimshank", "snshell", "tomrim", "tomshell", "kickhoop", "holder", "hatstand",
-    "sticks", "bell",
+    "sticks", "bell", "kickshell", "floorshell", "bigshell", "rackrim", "bigrim", "hatshank", "crashshank", "buzz",
+    "stickshot", "tomxstick", "tomrimshot",
 );
 
 impl ArticulationParams {

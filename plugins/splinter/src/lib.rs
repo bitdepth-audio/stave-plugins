@@ -1,11 +1,12 @@
 //! Stave Splinter — a sampled drum instrument made only of the stick hits
 //! that are not straight head hits: rimshots, cross-sticks, rim-only
-//! clicks, shells, hoops, hardware, stick on stick, a ride bell. **Start
+//! clicks, shells, hoops, hardware, stick on stick, stick shots, buzzes,
+//! cymbals struck with the stick's shoulder, a ride bell. **Start
 //! here**: this file is the crate's map.
 //!
 //! ```text
 //! lib.rs       ← you are here: the map and the export
-//! kit.rs       the twelve articulations, their bodies, chokes, MIDI map
+//! kit.rs       the twenty-three articulations, their bodies, chokes, MIDI map
 //! params.rs    every knob, with its forever-stable id
 //! plugin.rs    `impl Plugin for Splinter`: notes → hits, params → voicing,
 //!                the kit bus (tone, room, output)
@@ -28,6 +29,7 @@ pub mod library;
 mod params;
 mod plugin;
 
+pub use editor::STRIP_PAGES;
 pub use params::{ArticulationParams, SplinterParams, STRIP_NAMES};
 pub use plugin::{Splinter, SplinterTaps, VOICES};
 

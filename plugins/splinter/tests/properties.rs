@@ -91,12 +91,20 @@ fn the_gm_layout_reaches_the_kit_and_nothing_else_sounds() {
         assert_eq!(kit::articulation_for_key(key), Some(k));
         assert!(!(kit::BLOCK_START..kit::BLOCK_START + COUNT as i16).contains(&key), "GM keys stay out of the block");
     }
+    // Every one of the original twelve keeps a GM-friendly key; the
+    // newer articulations with a GM role have one too (KICK SHELL, FLOOR
+    // SHELL, RACK RIM, HAT SHANK, CRASH SHANK); the rest are block-only.
     let mut seen = [false; COUNT];
     for &(_, k) in GM {
         seen[k] = true;
     }
-    assert!(seen.iter().all(|s| *s), "every articulation has a GM-friendly key");
-    for key in [0i16, 30, 49, 52, 57, 72, 127] {
+    for id in ["rimshot", "xstick", "rimtip", "rimshank", "snshell", "tomrim", "tomshell", "kickhoop", "holder",
+        "hatstand", "sticks", "bell", "kickshell", "floorshell", "rackrim", "hatshank", "crashshank"]
+    {
+        let k = ARTICULATIONS.iter().position(|a| a.id == id).expect("an articulation");
+        assert!(seen[k], "{id} has a GM-friendly key");
+    }
+    for key in [0i16, 30, 52, 54, 58, 83, 127] {
         let mut h = harness(DRY);
         let out = play(&mut h, key, 1.0, 2_400);
         assert!(out.iter().flatten().all(|x| *x == 0.0), "key {key} is unmapped and silent");
@@ -163,6 +171,38 @@ fn the_room_rings_past_the_take() {
     };
     assert!(after(0.0) < -120.0, "dry, the sticks are over in a second");
     assert!(after(1.0) > -80.0, "the room keeps ringing: {:.1} dB", after(1.0));
+}
+
+#[test]
+fn choke_groups_are_bodies() {
+    // Two articulations share a choke group exactly when they are played
+    // on the same body (a body with one articulation may still damp its
+    // own repeats; cymbals and the stand ring over each other).
+    for (i, a) in ARTICULATIONS.iter().enumerate() {
+        for b in &ARTICULATIONS[i + 1..] {
+            if a.choke != 0 && a.choke == b.choke {
+                assert_eq!(a.piece, b.piece, "{} and {} share choke group {}", a.id, b.id, a.choke);
+            }
+            if a.piece == b.piece {
+                assert_eq!(a.choke, b.choke, "{} and {} are one body", a.id, b.id);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_new_stroke_damps_the_old_one_on_the_same_body() {
+    let key = |id: &str| ARTICULATIONS.iter().find(|a| a.id == id).expect("an articulation").key;
+    let idx = |id: &str| ARTICULATIONS.iter().position(|a| a.id == id).expect("an articulation");
+    // The 18" floor tom's rim, then its shell; the snare's stick shot,
+    // then a buzz; the kick's hoop, then its shell.
+    for (first, then) in [("tomrim", "floorshell"), ("stickshot", "buzz"), ("kickhoop", "kickshell"), ("rackrim", "tomshell")] {
+        let mut h = harness(DRY);
+        h.run(2_400, &[Event::note(0, NoteEvent::on(key(first), 1.0))]);
+        h.run(2_400, &[Event::note(0, NoteEvent::on(key(then), 1.0))]);
+        assert_eq!(h.telemetry().value(SplinterTaps::ARTS[idx(first)]), Some(0.0), "{then} damped {first}");
+        assert!(h.telemetry().value(SplinterTaps::ARTS[idx(then)]).unwrap_or(0.0) > 0.0, "{then} sounds");
+    }
 }
 
 #[test]

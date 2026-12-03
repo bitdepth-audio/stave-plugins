@@ -42,6 +42,17 @@ pub struct SplinterTaps {
     pub hatstand: Tap,
     pub sticks: Tap,
     pub bell: Tap,
+    pub kickshell: Tap,
+    pub floorshell: Tap,
+    pub bigshell: Tap,
+    pub rackrim: Tap,
+    pub bigrim: Tap,
+    pub hatshank: Tap,
+    pub crashshank: Tap,
+    pub buzz: Tap,
+    pub stickshot: Tap,
+    pub tomxstick: Tap,
+    pub tomrimshot: Tap,
 }
 
 impl SplinterTaps {
@@ -59,6 +70,17 @@ impl SplinterTaps {
         Self::HATSTAND,
         Self::STICKS,
         Self::BELL,
+        Self::KICKSHELL,
+        Self::FLOORSHELL,
+        Self::BIGSHELL,
+        Self::RACKRIM,
+        Self::BIGRIM,
+        Self::HATSHANK,
+        Self::CRASHSHANK,
+        Self::BUZZ,
+        Self::STICKSHOT,
+        Self::TOMXSTICK,
+        Self::TOMRIMSHOT,
     ];
 
     fn arts(&self) -> [&Tap; COUNT] {
@@ -75,6 +97,17 @@ impl SplinterTaps {
             &self.hatstand,
             &self.sticks,
             &self.bell,
+            &self.kickshell,
+            &self.floorshell,
+            &self.bigshell,
+            &self.rackrim,
+            &self.bigrim,
+            &self.hatshank,
+            &self.crashshank,
+            &self.buzz,
+            &self.stickshot,
+            &self.tomxstick,
+            &self.tomrimshot,
         ]
     }
 }
