@@ -422,7 +422,7 @@ impl Room {
         // accumulators hoist OUT of the per-tap work; the inner
         // loop is pure stream arithmetic (the per-tap `i/IMAGES`
         // divides and branchy routing measured ~270 ns/frame).
-        for (run, taps) in self.taps.chunks_exact_mut(IMAGES).enumerate() {
+        for (run, taps) in self.taps.as_chunks_mut::<IMAGES>().0.iter_mut().enumerate() {
             let input = &self.input[run / 2];
             let mut main = 0.0f32;
             let mut ele = 0.0f32;
