@@ -113,10 +113,10 @@ pub struct Ribbon {
 
 impl Plugin for Ribbon {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.ribbon.vst3",
-        name: "Stave Ribbon",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.ribbon.vst3",
+        name: "Ribbon",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "An impossible tape echo: a real loop, an erase head you can turn down.",
         features: &[Feature::AudioEffect, Feature::Delay, Feature::Reverb, Feature::Stereo],
         ..Info::EFFECT
@@ -169,6 +169,23 @@ impl Plugin for Ribbon {
         self.drop_left = 0;
         self.echo = [0.0; 2];
         self.cost.prepare(sample_rate);
+    }
+
+    fn reset(&mut self) {
+        self.preamp.reset();
+        self.tape.reset(self.params.rate.value());
+        self.spring.reset();
+        for f in [&mut self.fb_low, &mut self.fb_top, &mut self.gap, &mut self.hiss_tilt].into_iter().flatten() {
+            f.reset();
+        }
+        for d in &mut self.dc {
+            d.reset();
+        }
+        self.rng = Xorshift32::new(0x51BB_0042);
+        self.drop_gain = 1.0;
+        self.drop_target = 1.0;
+        self.drop_left = 0;
+        self.echo = [0.0; 2];
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
