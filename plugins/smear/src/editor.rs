@@ -39,6 +39,9 @@ pub fn theme() -> Theme {
     }
 }
 
+/// Below this output level (dBFS) the garden is still.
+const SILENT_DB: f64 = -90.0;
+
 pub fn face(p: &SmearParams) -> Face {
     let theme = theme();
     let gap = theme.space(3);
@@ -63,7 +66,9 @@ pub fn face(p: &SmearParams) -> Face {
             p.motion.bind(),
             p.depth.bind(),
         ])
-        .animated()
+        // The strings move with the sound: a silent garden is a still
+        // picture (an idle editor paints nothing).
+        .animated_while(|f| f.tap(SmearTaps::IO_OUT) > SILENT_DB)
         .node();
     let top = row(vec![
         column(vec![Meter::db(SmearTaps::IO_IN).label("IN").height(150.0).node()]).align(Align::Center),
