@@ -331,10 +331,10 @@ impl Engram {
 
 impl Plugin for Engram {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.engram.vst3",
-        name: "Stave Engram",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.engram.vst3",
+        name: "Engram",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "A reverb whose room is a neural network that remembers what you played.",
         features: &[Feature::AudioEffect, Feature::Reverb, Feature::Stereo],
         ..Info::EFFECT
@@ -480,7 +480,7 @@ impl Plugin for Engram {
         let frames = block.frames() as f32;
         // `aim_space` borrows the whole engine, so its cost is timed
         // around the call rather than through `measure`.
-        let started = std::time::Instant::now();
+        let started = stave::Instant::now();
         self.aim_space(&p, frames);
         if n > 0 {
             self.cost_space.publish(started.elapsed().as_nanos() as f64 / n as f64);

@@ -186,15 +186,27 @@ pub struct Vault {
     last_mix: f32,
     dry_g: f32,
     wet_g: f32,
+    k_launch: f32,
+    k_tr_fast: f32,
+    k_tr_slow: f32,
+    k_lift_rise: f32,
+    k_lift_lp: f32,
+    last_damp: f32,
+    damp_k: f32,
+    last_bloom: f32,
+    k_bloom_rise: f32,
+    last_corner_scale: f32,
+    k_side_t: f64,
+    k_side2_t: f64,
 }
 
 impl Plugin for Vault {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.vault.vst3",
-        name: "Stave Vault",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
-        description: "Stave Vault — a place, not an algorithm.",
+        id: "audio.bitdepth.vault.vst3",
+        name: "Vault",
+        vendor: "Bitdepth Audio",
+        url: "",
+        description: "Vault — a place, not an algorithm.",
         features: &[Feature::AudioEffect, Feature::Stereo],
         ..Info::EFFECT
     };
@@ -262,6 +274,18 @@ impl Plugin for Vault {
             last_mix: f32::NAN,
             dry_g: 1.0,
             wet_g: 0.0,
+            k_launch: 0.3,
+            k_tr_fast: 0.003,
+            k_tr_slow: 0.0001,
+            k_lift_rise: 0.00002,
+            k_lift_lp: 0.5,
+            last_damp: f32::NAN,
+            damp_k: 0.5,
+            last_bloom: f32::NAN,
+            k_bloom_rise: 0.0002,
+            last_corner_scale: f32::NAN,
+            k_side_t: 0.03,
+            k_side2_t: 0.02,
         }
     }
 
@@ -304,6 +328,14 @@ impl Plugin for Vault {
         self.wet_la[1].allocate(self.la_samples + 8);
         self.k_lim_r = 1.0 - (-1.0 / (0.120 * self.sr)).exp();
         self.lim_env = 0.0;
+        self.k_launch = 1.0 - (-core::f32::consts::TAU * 3_000.0 / self.sr).exp();
+        self.k_tr_fast = 1.0 - (-1.0 / (0.008 * self.sr)).exp();
+        self.k_tr_slow = 1.0 - (-1.0 / (0.2 * self.sr)).exp();
+        self.k_lift_rise = 1.0 - (-1.0 / (1.1 * self.sr)).exp();
+        self.k_lift_lp = 1.0 - (-core::f32::consts::TAU * 5_200.0 / self.sr).exp();
+        self.last_damp = f32::NAN;
+        self.last_bloom = f32::NAN;
+        self.last_corner_scale = f32::NAN;
         // A cold start is NOT a machine swap (see reset).
         self.topo = self.params.topology.value().0 as usize;
         self.topo_fade = 1.0;
@@ -430,8 +462,12 @@ impl Plugin for Vault {
         };
         // Absorption cutoff sweeps 18 kHz (open air) → 800 Hz
         // (heavy drapes) on a log ramp.
-        let cutoff = 18_000.0 * (800.0f32 / 18_000.0).powf(damp);
-        let damp_k = 1.0 - (-core::f32::consts::TAU * cutoff / sr).exp();
+        if damp != self.last_damp {
+            self.last_damp = damp;
+            let cutoff = 18_000.0 * (800.0f32 / 18_000.0).powf(damp);
+            self.damp_k = 1.0 - (-core::f32::consts::TAU * cutoff / sr).exp();
+        }
+        let damp_k = self.damp_k;
         // WIDTH IS THE GEOMETRY (the stereo-honesty slice): above
         // natural the ears move APART in the scene (the impossible
         // head, up to ~4x); below natural they move TOGETHER —
@@ -472,10 +508,15 @@ impl Plugin for Vault {
         } else {
             (width_g / 0.05).clamp(0.0, 1.0)
         };
-        let k_side_t =
-            1.0 - (-core::f64::consts::TAU * 380.0 * f64::from(corner_scale) / f64::from(sr)).exp();
-        let k_side2_t =
-            1.0 - (-core::f64::consts::TAU * 220.0 * f64::from(corner_scale) / f64::from(sr)).exp();
+        if corner_scale != self.last_corner_scale {
+            self.last_corner_scale = corner_scale;
+            self.k_side_t =
+                1.0 - (-core::f64::consts::TAU * 380.0 * f64::from(corner_scale) / f64::from(sr)).exp();
+            self.k_side2_t =
+                1.0 - (-core::f64::consts::TAU * 220.0 * f64::from(corner_scale) / f64::from(sr)).exp();
+        }
+        let k_side_t = self.k_side_t;
+        let k_side2_t = self.k_side2_t;
         if self.glide_just_snapped {
             self.k_side_v = k_side_t;
             self.k_side2_v = k_side2_t;
@@ -487,18 +528,22 @@ impl Plugin for Vault {
         let er_side_step = (er_side - self.er_side_v) / nf;
         // SUPERSTIMULUS coefficients (all zero-cost at dial 0).
         let launch_tilt = 0.75 * launch;
-        let k_launch = 1.0 - (-core::f32::consts::TAU * 3_000.0 / sr).exp();
+        let k_launch = self.k_launch;
         // BLOOM v3 is ADDITIVE: the attack stays natural and the
         // tail blooms WIDER than the room after every hit (v2
         // folded side away during hits — deleting side energy IS
         // damping + narrowing, the field heard it exactly).
         let bloom_boost = 2.1 * bloom;
-        let k_tr_fast = 1.0 - (-1.0 / (0.008 * sr)).exp();
-        let k_tr_slow = 1.0 - (-1.0 / (0.2 * sr)).exp();
-        let k_bloom_rise = 1.0 - (-1.0 / ((0.08 + 0.5 * bloom) * sr)).exp();
+        let k_tr_fast = self.k_tr_fast;
+        let k_tr_slow = self.k_tr_slow;
+        if bloom != self.last_bloom {
+            self.last_bloom = bloom;
+            self.k_bloom_rise = 1.0 - (-1.0 / ((0.08 + 0.5 * bloom) * sr)).exp();
+        }
+        let k_bloom_rise = self.k_bloom_rise;
         let lift_amt = 4.6 * lift;
-        let k_lift_rise = 1.0 - (-1.0 / (1.1 * sr)).exp();
-        let k_lift_lp = 1.0 - (-core::f32::consts::TAU * 5_200.0 / sr).exp();
+        let k_lift_rise = self.k_lift_rise;
+        let k_lift_lp = self.k_lift_lp;
         // Block-rate voicing of whichever machine plays (the room's
         // image-source geometry re-solved here): `tune` in the cost taps.
         let (lean_l, lean_r) = self.cost_tune.measure(frames, || {

@@ -1,12 +1,12 @@
 # Shared by the bundle/install scripts — source, don't run.
 #
 #   STAVE_BUNDLE_VENDOR   reverse-DNS prefix for CFBundleIdentifier
-#                         (default com.ryanbahan.stave; set your own)
+#                         (default audio.bitdepth)
 #   STAVE_BUNDLE_VERSION  CFBundleVersion (default 0.0.1)
 #   CARGO_TARGET_DIR      honoured when locating the built dylib
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-STAVE_BUNDLE_VENDOR="${STAVE_BUNDLE_VENDOR:-com.ryanbahan.stave}"
+STAVE_BUNDLE_VENDOR="${STAVE_BUNDLE_VENDOR:-audio.bitdepth}"
 STAVE_BUNDLE_VERSION="${STAVE_BUNDLE_VERSION:-0.0.1}"
 USER_VST3_DIR="${HOME}/Library/Audio/Plug-Ins/VST3"
 USER_CLAP_DIR="${HOME}/Library/Audio/Plug-Ins/CLAP"
@@ -20,9 +20,12 @@ profile_args() {
   esac
 }
 
-# Crate name → CamelCase bundle name: stave-multiband-comp-vst3 → StaveMultibandComp.
+# Crate name → CamelCase bundle name under the public brand:
+# stave-multiband-comp-vst3 → BitdepthMultibandComp (Stave is the internal
+# framework name; Bitdepth Audio is the brand a DAW shows).
 bundle_name() {
-  echo "${1%-vst3}" | awk -F- '{for(i=1;i<=NF;i++) printf "%s%s", toupper(substr($i,1,1)), substr($i,2)}'
+  local base="${1%-vst3}"
+  echo "bitdepth-${base#stave-}" | awk -F- '{for(i=1;i<=NF;i++) printf "%s%s", toupper(substr($i,1,1)), substr($i,2)}'
 }
 
 # The built dylib for <crate> <profile>; fails with the build command if absent.
@@ -70,6 +73,13 @@ make_bundle() {
 </dict>
 </plist>
 PLIST
+  # VST3 hosts read the plugin's name, vendor and kind (instrument or
+  # effect) from moduleinfo.json without loading it; written from the
+  # class the factory declares, so it cannot drift from the code.
+  if [[ "$ext" == vst3 ]]; then
+    cargo build --release -q -p stave-moduleinfo >&2 || return 1
+    "${CARGO_TARGET_DIR:-${REPO_ROOT}/target}/release/stave-moduleinfo" "$path" "$STAVE_BUNDLE_VERSION" >&2 || return 1
+  fi
   # Ad-hoc sign the bundle: the linker signs the dylib, but an unsigned
   # (or stale-signed) bundle is rejected by strict scanners such as
   # Live's ("code has no resources but signature indicates they must be

@@ -2,12 +2,15 @@
 //! legends say (bindings, grabs and the generic face laws run in
 //! `checks.rs`).
 
+use stave::face::Visibility;
 use stave_anvil_vst3::Anvil;
 use stave_test::face::{dy, FaceDriver, Key};
 
 #[test]
 fn dragging_the_gain_knob_up_adds_gain() {
     let mut ui = FaceDriver::of::<Anvil>();
+    // GAIN lives on the AMP page, the second view behind PEDALS.
+    ui.show(&[Visibility::Page { key: 1, page: 1 }]);
     let before = ui.value("gain");
     ui.press("gain").move_to(dy(-40.0));
     assert!(ui.value("gain") > before, "dragging up must add gain");

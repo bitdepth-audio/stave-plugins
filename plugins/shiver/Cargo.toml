@@ -1,0 +1,21 @@
+[package]
+name = "stave-shiver-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Shiver — tremolo: amplitude, tube bias, harmonic, pan, spiral, chop and tape warble, free or tempo-synced."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stave.workspace = true
+
+[dev-dependencies]
+stave-test.workspace = true
+
+[lints]
+workspace = true

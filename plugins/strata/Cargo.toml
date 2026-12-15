@@ -1,0 +1,22 @@
+[package]
+name = "stave-strata-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Strata: a five-state fuzz with exact-antiderivative ADAA."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stave.workspace = true
+
+[dev-dependencies]
+stave-host.workspace = true
+stave-test.workspace = true
+
+[lints]
+workspace = true

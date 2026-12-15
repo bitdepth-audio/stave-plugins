@@ -155,10 +155,10 @@ impl Streak {
 
 impl Plugin for Streak {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.streak.vst3",
-        name: "Stave Streak",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.streak.vst3",
+        name: "Streak",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Pixel sorting for sound: grains sorted into streaks inside a threshold mask.",
         features: &[Feature::AudioEffect, Feature::Stereo],
         ..Info::EFFECT

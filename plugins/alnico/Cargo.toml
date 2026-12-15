@@ -1,0 +1,26 @@
+[package]
+name = "stave-alnico-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Alnico — a DI electric guitar and bass, physically modelled."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stave.workspace = true
+
+[dev-dependencies]
+stave-host.workspace = true
+stave-test.workspace = true
+stave-measure.workspace = true
+stave-anvil-vst3 = { path = "../anvil" }
+stave-tolex-vst3 = { path = "../tolex" }
+stave-halo-vst3 = { path = "../halo" }
+
+[lints]
+workspace = true

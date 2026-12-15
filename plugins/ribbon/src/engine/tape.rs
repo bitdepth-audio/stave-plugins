@@ -122,6 +122,17 @@ impl Tape {
         self.start_step = 1.0 / (START_S * sample_rate);
     }
 
+    pub(super) fn reset(&mut self, rate: f32) {
+        self.cells[0].fill(0.0);
+        self.cells[1].fill(0.0);
+        self.pos = 0.0;
+        self.speed = rate;
+        self.wow_phase = 0.0;
+        self.flutter_phase = 0.0;
+        self.jitter = 0.0;
+        self.rng = Xorshift32::new(0x7A9E_0001);
+    }
+
     /// The motor, one frame: the speed the ribbon moves at now.
     #[inline]
     fn motor(&mut self, t: Transport) -> f32 {

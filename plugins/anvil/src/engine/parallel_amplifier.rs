@@ -12,7 +12,7 @@ mod split_band_amplifier;
 
 use stave::prelude::*;
 
-use branch::{AmplifierBranch, BranchDesign};
+use branch::{process_branches, AmplifierBranch, BranchDesign};
 pub use branch::SettledSupply;
 pub use rc_coupled_triode_cascade::RcCoupledTriodeCascade;
 use split_band_amplifier::SplitBandAmplifier;
@@ -127,12 +127,54 @@ impl ParallelAmplifier {
 
     #[inline]
     pub fn process_sample(&mut self, input_sample: f32) -> f32 {
-        let split_band_output = self.split_band_amplifier.process_sample(input_sample);
-        if self.topology_separation_amount >= 0.999 {
+        // Every branch hears its own input from this sample alone and
+        // none hears another's output: all of them run side by side.
+        let inputs = self.branch_inputs(input_sample);
+        let outputs = if self.runs_full_band() {
+            process_branches(self.branches_mut(), inputs)
+        } else {
+            let [low, low_mid, high, _] = self.branches_mut();
+            let [low_output, low_mid_output, high_output] =
+                process_branches([low, low_mid, high], [inputs[0], inputs[1], inputs[2]]);
+            [low_output, low_mid_output, high_output, 0.0]
+        };
+        self.combine_outputs(outputs)
+    }
+
+    /// Whether the full-band branch is heard (below full separation).
+    #[inline]
+    fn runs_full_band(&self) -> bool {
+        self.topology_separation_amount < 0.999
+    }
+
+    /// The branches' inputs: low, low-mid, high, full band.
+    #[inline]
+    fn branch_inputs(&mut self, input_sample: f32) -> [f32; 4] {
+        let [low, low_mid, high] = self.split_band_amplifier.branch_inputs(input_sample);
+        [low, low_mid, high, input_sample]
+    }
+
+    /// The branches, in [`branch_inputs`](Self::branch_inputs)' order.
+    #[inline]
+    fn branches_mut(&mut self) -> [&mut AmplifierBranch; 4] {
+        let [low, low_mid, high] = self.split_band_amplifier.branches_mut();
+        [low, low_mid, high, &mut self.full_band_branch]
+    }
+
+    /// The branches' outputs blended into the amplifier's (the full
+    /// band's is ignored at full separation).
+    #[inline]
+    fn combine_outputs(&mut self, branch_outputs: [f32; 4]) -> f32 {
+        let [low_band_output, low_mid_band_output, high_band_output, full_band_output] =
+            branch_outputs;
+        let split_band_output = self.split_band_amplifier.combine_outputs([
+            low_band_output,
+            low_mid_band_output,
+            high_band_output,
+        ]);
+        if !self.runs_full_band() {
             return split_band_output;
         }
-
-        let full_band_output = self.full_band_branch.process_sample(input_sample);
         self.measurements.full_band_output_peak = self
             .measurements
             .full_band_output_peak
