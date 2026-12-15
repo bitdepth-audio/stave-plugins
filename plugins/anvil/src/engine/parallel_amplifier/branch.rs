@@ -265,8 +265,9 @@ impl AmplifierBranch {
         expected_output_level_db
     }
 
+    /// The emphasis in front of the preamp (the preamp's input).
     #[inline]
-    pub(super) fn process_sample(&mut self, input_sample: f32) -> f32 {
+    fn process_input(&mut self, input_sample: f32) -> f32 {
         if self.design.high_frequency_emphasis.is_some() && self.blocking_high_shelf_depth > 0.001 {
             self.high_shelf_update_counter = self.high_shelf_update_counter.wrapping_add(1);
             if self.high_shelf_update_counter & 31 == 0 {
@@ -281,12 +282,17 @@ impl AmplifierBranch {
             }
         }
 
-        let emphasized_input = if self.design.high_frequency_emphasis.is_some() {
+        if self.design.high_frequency_emphasis.is_some() {
             self.input_high_shelf.tick(input_sample)
         } else {
             input_sample
-        };
-        let preamp_output = self.preamp.process_sample(emphasized_input);
+        }
+    }
+
+    /// The power pair, its supply and the output emphasis, from the
+    /// preamp's output.
+    #[inline]
+    fn process_output(&mut self, preamp_output: f32) -> f32 {
         let power_pair_input = preamp_output * self.power_pair_input_gain;
         self.previous_power_pair_input = power_pair_input;
         let power_pair_output = self.power_pair.tick(power_pair_input);
@@ -340,6 +346,38 @@ impl AmplifierBranch {
     fn power_pair_cold_bias_volts(&self) -> f64 {
         self.power_pair.class_ab()
     }
+}
+
+/// Several branches, each on its own input, one sample: what
+/// running each alone computes (input emphasis, preamp, power pair and
+/// supply, output emphasis), bit for bit, with the branches interleaved
+/// step by step. A branch alone is one
+/// long serial chain of latencies (each preamp stage waits on the one
+/// before it); the branches are independent, so side by side the core
+/// overlaps them instead of waiting.
+#[inline]
+pub(super) fn process_branches<const N: usize>(
+    mut branches: [&mut AmplifierBranch; N],
+    inputs: [f32; N],
+) -> [f32; N] {
+    let mut samples = inputs;
+    for (sample, branch) in samples.iter_mut().zip(branches.iter_mut()) {
+        *sample = branch.process_input(*sample);
+        branch.preamp.commit_frames();
+    }
+    let stage_count = branches.iter().map(|branch| branch.preamp.stage_count()).max().unwrap_or(0);
+    for stage_index in 0..stage_count {
+        for (sample, branch) in samples.iter_mut().zip(branches.iter_mut()) {
+            if stage_index < branch.preamp.stage_count() {
+                *sample = branch.preamp.tick_stage(stage_index, *sample);
+            }
+        }
+    }
+    for (sample, branch) in samples.iter_mut().zip(branches.iter_mut()) {
+        branch.preamp.advance_drivers();
+        *sample = branch.process_output(*sample);
+    }
+    samples
 }
 
 #[inline]

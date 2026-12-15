@@ -3,6 +3,23 @@
 
 use stave::prelude::*;
 
+param_enum! {
+    /// DROP: off, down one to seven semitones (the classic drop pedal's
+    /// range), or an octave.
+    pub const DROP_STEPS: DropTuning = ["OFF", "−1", "−2", "−3", "−4", "−5", "−6", "−7", "OCT"];
+}
+
+impl DropTuning {
+    /// The shift in semitones (negative); `None` = off.
+    pub fn semitones(self) -> Option<f32> {
+        match self.0 {
+            0 => None,
+            8 => Some(-12.0),
+            step => Some(-(step as f32)),
+        }
+    }
+}
+
 // DEFAULTS = the rhythm brief (2026-07-26): load anvil into tolex
 // and the pair IS the metalcore rig, no knob touched.
 #[derive(Params)]
@@ -38,11 +55,30 @@ pub struct AnvilParameters {
     pub high_frequency_emphasis: FloatParam,
     /// Power squish drive — the squash's density.
     pub power_pair_overdrive: FloatParam,
+    /// Input trim, before DROP and the head: how hot the guitar hits it.
+    pub input_level: FloatParam,
     /// Output trim. Smoothing is DECLARED here (table-owned ramp),
     /// never hand-rolled in the engine.
     pub output_level: FloatParam,
     /// The framework gate owns click-free bypass; this carries the flag.
     pub bypass: BoolParam,
+    /// COLLAPSE: every pick spawns its own loop of the head, which
+    /// repeats every TIME and collapses (quieter, darker, slower,
+    /// dirtier) over LIFE. Off = the head alone, bit-identical.
+    pub collapse: BoolParam,
+    /// The loop's length: how much of the head each pick records.
+    pub collapse_time: FloatParam,
+    /// How long each pick's loop survives (−60 dB at LIFE).
+    pub collapse_life: FloatParam,
+    /// How loud the loops sit under the head.
+    pub collapse_mix: FloatParam,
+    /// DROP's footswitch: the pedal in or out of the chain.
+    pub drop_on: BoolParam,
+    /// DROP: the drop-tune pedal in front of the head (polyphonic).
+    pub drop_tuning: EnumParam<DropTuning>,
+    /// The pedal's dry/shifted blend: 1 = a true downtune, less = the
+    /// dry guitar doubled under its drop.
+    pub drop_blend: FloatParam,
 }
 
 impl Default for AnvilParameters {
@@ -92,12 +128,41 @@ impl Default for AnvilParameters {
                 .default(12.0)
             .unit(Unit::Db)
             .group("Power"),
+            input_level: FloatParam::new(ParamId(21), "input", Range::linear(-24.0, 24.0))
+                .default(0.0)
+                .unit(Unit::Db)
+                .group("Output")
+                .smooth(Smooth::ms(5.0)),
             output_level: FloatParam::new(ParamId(1), "output", Range::linear(-24.0, 24.0))
                 .default(0.0)
                 .unit(Unit::Db)
                 .group("Output")
                 .smooth(Smooth::ms(5.0)),
             bypass: BoolParam::bypass(ParamId(2), "bypass").group("Output"),
+            collapse: BoolParam::new(ParamId(15), "collapse", false)
+                .group("Collapse")
+                .names("OFF", "ON"),
+            collapse_time: FloatParam::new(ParamId(16), "time", Range::log(0.25, 8.0))
+                .default(2.0)
+                .unit(Unit::Custom { label: "s", decimals: 2 })
+                .group("Collapse"),
+            collapse_life: FloatParam::new(ParamId(17), "life", Range::log(2.0, 60.0))
+                .default(12.0)
+                .unit(Unit::Custom { label: "s", decimals: 1 })
+                .group("Collapse"),
+            // 0.5 = the loops 6 dB under the head.
+            collapse_mix: FloatParam::new(ParamId(18), "mix", Range::linear(0.0, 1.0))
+                .default(0.5)
+                .unit(Unit::Percent)
+                .group("Collapse")
+                .smooth(Smooth::ms(20.0)),
+            drop_on: BoolParam::new(ParamId(22), "drop on", true).group("Drop"),
+            drop_tuning: EnumParam::new(ParamId(19), "drop", DropTuning(0)).group("Drop"),
+            drop_blend: FloatParam::new(ParamId(20), "blend", Range::linear(0.0, 1.0))
+                .default(1.0)
+                .unit(Unit::Percent)
+                .group("Drop")
+                .smooth(Smooth::ms(20.0)),
         }
     }
 }
