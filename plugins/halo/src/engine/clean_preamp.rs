@@ -126,7 +126,13 @@ impl CleanPreamp {
 }
 
 /// Cathode self-bias with a bypass cap sized for an RC of `seconds`.
+///
+/// Switching to cathode bias re-solves the operating point, and with it
+/// the cathode resistor, so the cap is sized after the switch: from the
+/// cathode-biased resistor, not whatever the stage held before (which
+/// made a first prepare voice the stage differently from every later one).
 fn self_bias(stage: &mut Triode, seconds: f64) {
+    stage.set_bias(Bias::Cathode { bypass_farads: seconds / stage.cathode_ohms() });
     let bypass_farads = seconds / stage.cathode_ohms();
     stage.set_bias(Bias::Cathode { bypass_farads });
 }

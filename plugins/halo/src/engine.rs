@@ -205,10 +205,10 @@ impl Amplifier {
 
 impl Plugin for Halo {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.halo.vst3",
-        name: "Stave Halo",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.halo.vst3",
+        name: "Halo",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "The impossible high-headroom clean amplifier.",
         features: &[Feature::AudioEffect, Feature::Stereo],
         ..Info::EFFECT
@@ -266,6 +266,10 @@ impl Plugin for Halo {
     /// panel as it is now.
     fn reset(&mut self) {
         self.amplifier.clone_from(&self.settled);
+    }
+
+    fn tail(&self) -> Tail {
+        Tail::Samples((0.5 * self.amplifier.sample_rate) as u32)
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
@@ -344,7 +348,7 @@ mod performance_tests {
         lane.tone_section.apply_settings(settings.tone);
         lane.clean_power_amplifier.apply_settings(settings.dynamics);
 
-        let start = std::time::Instant::now();
+        let start = stave::Instant::now();
         let mut output = 0.0;
         for sample_index in 0..SAMPLE_COUNT {
             let input =
