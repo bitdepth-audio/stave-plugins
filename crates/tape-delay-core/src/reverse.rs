@@ -15,6 +15,12 @@ pub struct ReverseLine {
     phase: f32,
 }
 
+impl Default for ReverseLine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ReverseLine {
     pub fn new() -> Self {
         Self { line: DelayLine::new(), phase: 0.0 }

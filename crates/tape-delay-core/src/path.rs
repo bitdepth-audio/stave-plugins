@@ -14,6 +14,12 @@ pub struct AnalogPath {
     drive: f32,
 }
 
+impl Default for AnalogPath {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AnalogPath {
     pub fn new() -> Self {
         Self { hp: [0.0; 2], hp_x: [0.0; 2], lp: [0.0; 2], hp_a: 0.0, lp_a: 1.0, drive: 1.0 }

@@ -28,6 +28,12 @@ pub struct Motion {
     lag: Lag,
 }
 
+impl Default for Motion {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Motion {
     pub fn new() -> Self {
         Self {

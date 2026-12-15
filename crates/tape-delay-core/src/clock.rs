@@ -35,6 +35,12 @@ pub struct ClockDomain {
     aa_out: [[Svf; 2]; 2],
 }
 
+impl Default for ClockDomain {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl ClockDomain {
     pub fn new() -> Self {
         Self {

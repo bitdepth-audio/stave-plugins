@@ -22,6 +22,12 @@ pub struct Wet {
     tone: [Svf; 2],
 }
 
+impl Default for Wet {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Wet {
     pub fn new() -> Self {
         Self { tone: [Svf::default(); 2] }

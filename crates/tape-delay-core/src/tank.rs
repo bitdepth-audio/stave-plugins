@@ -52,6 +52,12 @@ pub struct Tank {
     diffuse: [[Allpass; 4]; 2],
 }
 
+impl Default for Tank {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Tank {
     pub fn new() -> Self {
         let ap = |len: usize| Allpass { line: DelayLine::new(), len };

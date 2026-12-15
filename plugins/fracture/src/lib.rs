@@ -243,7 +243,7 @@ impl Plugin for Fracture {
         self.shimmer.prepare(env);
         self.drive.prepare(env);
         self.space.prepare(env);
-        self.core.prepare(env.sample_rate as f32);
+        self.core.prepare(env.sample_rate);
     }
 
     fn reset(&mut self) {

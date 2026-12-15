@@ -74,6 +74,12 @@ pub struct Programs {
     step: usize,
 }
 
+impl Default for Programs {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Programs {
     pub fn new() -> Self {
         Self {
