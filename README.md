@@ -45,6 +45,7 @@ Steinberg VST3 validator and clap-validator
 | Dynamo | synth | a physical-modelling synth built from machinery that never existed |
 | Opal | synth | a 4-operator FM synth |
 | Chime | synth | a polyphonic sine/saw synth with a modulation matrix |
+| Fracture | synth | a formant choir: detuned saws over a sub, sung through an A-E-I-O-U vowel filter, then a stutter chopper, octave shimmer, a wavefolder and ping-pong scatter |
 | Streak | granular | pixel sorting for sound: grains in a threshold mask re-laid by loudness, brightness, pitch or noise, the rest untouched |
 | Splinter | drums | a sampled drum instrument of every stick hit but the head: rimshots, cross-sticks, rims, shells, hoops, stands, sticks, stick shots, buzzes, shoulder strokes on hats and crash, a bell (CC0 and CC BY 4.0 sources, see plugins/splinter/samples/CREDITS.md) |
 
