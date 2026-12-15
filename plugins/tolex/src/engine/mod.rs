@@ -127,10 +127,10 @@ impl Tolex {
 
 impl Plugin for Tolex {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.tolex.vst3",
-        name: "Stave Tolex",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.tolex.vst3",
+        name: "Tolex",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "A guitar cabinet, built not sampled.",
         features: &[Feature::AudioEffect, Feature::Stereo],
         ..Info::EFFECT
