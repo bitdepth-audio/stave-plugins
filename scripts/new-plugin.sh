@@ -9,16 +9,16 @@
 #   scripts/new-plugin.sh <name>       # lowercase, hyphens ok: "fuzz", "tape-echo"
 #
 # Produces plugins/<name>/ (crate stave-<name>-vst3, bundle
-# Stave<Name>), registers the workspace member, and prints the next
+# Bitdepth<Name>), registers the workspace member, and prints the next
 # steps. VST3 class ids are freshly generated and collision-checked
 # against every existing plugin — ids are forever, so they are minted
 # exactly once, here (and added to conformance/tests/identity.rs).
 #
 # The plugin's INFO vendor fields come from the environment (set them
 # for your own plugins; the defaults are the stave author's):
-#   STAVE_BUNDLE_VENDOR  reverse-DNS id prefix   (com.ryanbahan.stave)
-#   STAVE_VENDOR_NAME    vendor display name     (Ryan Bahan)
-#   STAVE_VENDOR_URL     vendor / project URL    (https://github.com/stave-dsp/stave)
+#   STAVE_BUNDLE_VENDOR  reverse-DNS id prefix   (audio.bitdepth)
+#   STAVE_VENDOR_NAME    vendor display name     (Bitdepth Audio)
+#   STAVE_VENDOR_URL     vendor / project URL    (empty)
 
 set -euo pipefail
 
@@ -31,8 +31,8 @@ fi
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "${REPO_ROOT}/scripts/lib/bundle-common.sh"
-VENDOR_NAME="${STAVE_VENDOR_NAME:-Ryan Bahan}"
-VENDOR_URL="${STAVE_VENDOR_URL:-https://github.com/stave-dsp/stave}"
+VENDOR_NAME="${STAVE_VENDOR_NAME:-Bitdepth Audio}"
+VENDOR_URL="${STAVE_VENDOR_URL:-}"
 DIR="${REPO_ROOT}/plugins/${NAME}"
 CRATE="stave-${NAME}-vst3"
 UNDERSCORED="${CRATE//-/_}"
@@ -64,7 +64,7 @@ mint_cid() {
 }
 COMPONENT_CID=$(mint_cid)
 CONTROLLER_CID=$(mint_cid)
-BUNDLE_VENDOR="${STAVE_BUNDLE_VENDOR:-com.ryanbahan.stave}"
+BUNDLE_VENDOR="${STAVE_BUNDLE_VENDOR:-audio.bitdepth}"
 PLUGIN_ID="${BUNDLE_VENDOR}.${NAME//-/}.vst3"
 
 mkdir -p "${DIR}/src" "${DIR}/tests"
@@ -78,7 +78,7 @@ edition.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "Stave ${DISPLAY} (scaffold: honest passthrough)."
+description = "${DISPLAY} (scaffold: honest passthrough)."
 publish = false
 
 [lib]
@@ -130,7 +130,7 @@ pub struct ${STRUCT} {
 impl Plugin for ${STRUCT} {
     const INFO: Info = Info {
         id: "${PLUGIN_ID}",
-        name: "Stave ${DISPLAY}",
+        name: "${DISPLAY}",
         vendor: "${VENDOR_NAME}",
         url: "${VENDOR_URL}",
         features: &[Feature::AudioEffect, Feature::Stereo],
@@ -255,13 +255,13 @@ else:
 PYEOF
 
 echo ""
-echo "stamped: plugins/${NAME}  (crate ${CRATE}, bundle Stave${STRUCT}.vst3)"
+echo "stamped: plugins/${NAME}  (crate ${CRATE}, bundle Bitdepth${STRUCT}.vst3)"
 echo ""
 echo "next steps:"
 echo "  cargo test -p ${CRATE}                     # every check, green on arrival"
 echo "  bash scripts/install.sh ${CRATE} release   # build + bundle + validate + install"
-echo "  stave-bench build/Stave${STRUCT}.vst3 --describe          # tools: see README, Building"
-echo "  stave-play  build/Stave${STRUCT}.vst3 --screenshot /tmp/${NAME}.png"
+echo "  stave-bench build/Bitdepth${STRUCT}.vst3 --describe          # tools: see README, Building"
+echo "  stave-play  build/Bitdepth${STRUCT}.vst3 --screenshot /tmp/${NAME}.png"
 echo ""
 echo "then add the class ids to conformance/tests/identity.rs, read stave's examples/tilt,"
 echo "and write your first property in tests/properties.rs before the DSP it constrains."

@@ -23,8 +23,19 @@ members = [
     "conformance",
     "plugins/splinter",
     "crates/samplecore",
+    "plugins/worldline",
+    "plugins/undertow",
+    "plugins/lodestone",
+    "plugins/meridian",
+    "plugins/contour",
+    "plugins/lucid",
+    "plugins/shiver",
+    "plugins/ballast",
+    "plugins/replica",
     "plugins/alnico",
     "tools/moduleinfo",
+    "plugins/fracture",
+    "crates/tape-delay-core",
 ]
 
 [workspace.package]
@@ -53,6 +64,7 @@ needless_range_loop = "allow"
 # Upgrade with scripts/bump-framework.sh (all together). To co-edit a
 # sibling checkout at ../stave instead, see scripts/link-framework.sh.
 libc = "0.2"
+tape-delay-core = { path = "crates/tape-delay-core" }
 stave = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
 stave-dsp = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
 stave-host = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
