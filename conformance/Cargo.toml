@@ -47,6 +47,7 @@ stave-vault-vst3 = { path = "../plugins/vault" }
 stave-worldline-vst3 = { path = "../plugins/worldline" }
 stave-replica-vst3 = { path = "../plugins/replica" }
 stave-alnico-vst3 = { path = "../plugins/alnico" }
+stave-fracture-vst3 = { path = "../plugins/fracture" }
 
 [lints]
 workspace = true

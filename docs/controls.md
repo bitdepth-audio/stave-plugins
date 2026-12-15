@@ -1,6 +1,6 @@
 # Controls: what the player's MIDI controllers do
 
-Bitdepth's instruments (Chime, Opal, Dynamo) answer the sustain pedal,
+Bitdepth's instruments (Chime, Opal, Dynamo, Fracture) answer the sustain pedal,
 pitch bend, the mod wheel and channel pressure (aftertouch). They arrive
 the same way in every format:
 
@@ -31,6 +31,7 @@ these are not per-note (MPE) instruments.
 | **Chime** | **Vibrato depth**: a 5.5 Hz sine on the pitch, up to ±50 cents at full wheel | The same vibrato. The deeper of wheel and pressure wins |
 | **Opal** | **Brightness**: every modulator's depth (the FM index, which velocity already plays) opens up to 2× at full wheel, +6 dB of sidebands | The same brightness. The more of the two wins |
 | **Dynamo** | **FORCE**: leans the drive from the FORCE knob (with its motion) up to full drive at full wheel | Leans on FORCE the same way. The harder of the two wins: play into the machine |
+| **Fracture** | **Vowel lean**: leans the vowel from the VOWEL knob toward U, up to 60% of the way at full wheel (gliding over ~5 ms) | The same lean. The more of the two wins |
 
 The bend also retunes Dynamo's wires, not only its rotor, so the body
 sings at the bent pitch.

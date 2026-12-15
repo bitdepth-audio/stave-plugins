@@ -52,5 +52,6 @@ identities! {
     worldline = stave_worldline_vst3::Worldline, "audio.bitdepth.worldline.vst3", "79A62045C16CB12475039BF20F8D933A", "3E75CE5A5F25872333CABB77181FC80F";
     splinter = stave_splinter_vst3::Splinter, "audio.bitdepth.splinter.vst3", "F66D951F5772715657B1F81A724A1F1B", "5FBB4C65A37DCDD775AB3DD7E17AA17E";
     streak = stave_streak_vst3::Streak, "audio.bitdepth.streak.vst3", "0259BC7FB51ED5C2AF6F13929F7B9D8E", "83074502E1FAECB4B8AEADC5422B2206";
+    fracture = stave_fracture_vst3::Fracture, "audio.bitdepth.fracture.vst3", "FF8F572708527AB6DCEDD3340FBD8A40", "73B936538690B28C7EC27B12A2186657";
     strata = stave_strata_vst3::Strata, "audio.bitdepth.strata.vst3", "EADC4E27BD88D9D603D00AFA0D2A4804", "E2F96287649D784A4CB3596D4DD931AB";
 }

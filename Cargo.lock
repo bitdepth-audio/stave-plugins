@@ -758,6 +758,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "stave-fracture-vst3"
+version = "0.0.1"
+dependencies = [
+ "stave",
+ "stave-host",
+ "stave-measure",
+ "stave-test",
+]
+
+[[package]]
 name = "stave-halo-vst3"
 version = "0.0.1"
 dependencies = [
@@ -890,6 +900,7 @@ dependencies = [
  "stave-eddy-vst3",
  "stave-engram-vst3",
  "stave-forge-vst3",
+ "stave-fracture-vst3",
  "stave-halo-vst3",
  "stave-heirloom-vst3",
  "stave-host",
