@@ -35,6 +35,7 @@ stave-saga-vst3 = { path = "../plugins/saga" }
 stave-smear-vst3 = { path = "../plugins/smear" }
 stave-splinter-vst3 = { path = "../plugins/splinter" }
 stave-streak-vst3 = { path = "../plugins/streak" }
+stave-strata-vst3 = { path = "../plugins/strata" }
 stave-tolex-vst3 = { path = "../plugins/tolex" }
 stave-undertow-vst3 = { path = "../plugins/undertow" }
 stave-lodestone-vst3 = { path = "../plugins/lodestone" }

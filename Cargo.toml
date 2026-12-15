@@ -36,6 +36,7 @@ members = [
     "tools/moduleinfo",
     "plugins/fracture",
     "crates/tape-delay-core",
+    "plugins/strata",
 ]
 
 [workspace.package]
