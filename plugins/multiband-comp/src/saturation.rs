@@ -400,9 +400,12 @@ impl BandSaturator {
     }
 
     pub fn set_type(&mut self, ty: SaturationCharacter) {
+        if ty == self.ty() {
+            return;
+        }
         // Settle the triode's operating point when it becomes active so
         // the first samples aren't a DC-tracker transient.
-        if ty == SaturationCharacter::Tube && self.ty() != SaturationCharacter::Tube {
+        if ty == SaturationCharacter::Tube {
             self.triode().reset();
         }
         self.os.inner.inner.ty = ty;

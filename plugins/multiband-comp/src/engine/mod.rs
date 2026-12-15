@@ -75,10 +75,10 @@ fn set_crossovers(mut splits: [&mut Splitter; 2], current: &mut [f32; 2], hz: [f
 
 impl Plugin for MultibandComp {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.multibandcomp.vst3",
-        name: "Stave Multiband",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.multibandcomp.vst3",
+        name: "Multiband",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "3-band multiband compressor with Linkwitz-Riley crossover.",
         features: &[Feature::AudioEffect, Feature::Stereo],
         ..Info::EFFECT
@@ -149,6 +149,10 @@ impl Plugin for MultibandComp {
     /// and the plug-in's only latency.
     fn latency(&self) -> u32 {
         self.bands[0].latency()
+    }
+
+    fn tail(&self) -> Tail {
+        Tail::Samples(self.latency() + (0.5 * self.sample_rate) as u32)
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
