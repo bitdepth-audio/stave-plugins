@@ -167,6 +167,19 @@ impl Strings {
         self.rng = Xorshift32::new(0xAE01_1A11);
     }
 
+    pub(super) fn reset(&mut self) {
+        for l in self.main.iter_mut().chain(self.upper.iter_mut()) {
+            l.line.reset();
+            l.lp = 0.0;
+        }
+        self.drift = [0.0; CLASSES];
+        self.drift_to = [0.0; CLASSES];
+        self.level = [0.0; CLASSES];
+        self.bow_lp = [0.0; CLASSES];
+        self.noise = 0.0;
+        self.rng = Xorshift32::new(0xAE01_1A11);
+    }
+
     /// Re-voice for a block: register, loop gains, damping, noise.
     pub(super) fn voice(&mut self, v: Voicing) {
         if v.octave != self.octave {
