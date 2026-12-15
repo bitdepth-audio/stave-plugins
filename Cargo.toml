@@ -34,7 +34,6 @@ members = [
     "plugins/replica",
     "plugins/alnico",
     "tools/moduleinfo",
-    "plugins/fracture",
     "crates/tape-delay-core",
     "plugins/strata",
 ]

@@ -758,14 +758,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "stave-fracture-vst3"
-version = "0.0.1"
-dependencies = [
- "stave",
- "stave-test",
-]
-
-[[package]]
 name = "stave-halo-vst3"
 version = "0.0.1"
 dependencies = [
