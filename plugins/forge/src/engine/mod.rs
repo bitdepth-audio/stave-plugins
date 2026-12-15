@@ -28,7 +28,7 @@
 //! * `telemetry.rs` — `Observer::publish`: taps, capture, editor feeds.
 //! * here — the plugin struct and `process`, the orchestration.
 
-use std::time::Instant;
+use stave::Instant;
 
 use stave::dsp::PerChannel;
 use stave::prelude::*;
@@ -76,10 +76,10 @@ pub struct Forge {
 
 impl Plugin for Forge {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.forge.vst3",
-        name: "Stave Forge",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.forge.vst3",
+        name: "Forge",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Amp-topology saturation: discrete characters, stacks, voices and memory.",
         features: &[Feature::AudioEffect, Feature::Distortion, Feature::Stereo],
         ..Info::EFFECT
@@ -165,6 +165,10 @@ impl Plugin for Forge {
 
     fn latency(&self) -> u32 {
         FORGE_LATENCY
+    }
+
+    fn tail(&self) -> Tail {
+        Tail::Samples(FORGE_LATENCY + (0.5 * self.sample_rate) as u32)
     }
 
     fn face(params: &ForgeParams) -> Option<Face> {
