@@ -38,7 +38,7 @@ impl Allpass {
     }
 }
 
-pub(super) struct Tank {
+pub struct Tank {
     lines: [DelayLine; LINES],
     damp: [f32; LINES],
     gain: [f32; LINES],
@@ -53,7 +53,7 @@ pub(super) struct Tank {
 }
 
 impl Tank {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         let ap = |len: usize| Allpass { line: DelayLine::new(), len };
         Self {
             lines: core::array::from_fn(|_| DelayLine::new()),
@@ -68,7 +68,7 @@ impl Tank {
     }
 
     /// Allocate at the nominal tick rate `fs`.
-    pub(super) fn prepare(&mut self, fs: f32) {
+    pub fn prepare(&mut self, fs: f32) {
         for (i, l) in self.lines.iter_mut().enumerate() {
             l.allocate((LENGTHS[i] + WOBBLE_TICKS) as usize + 8);
         }
@@ -86,7 +86,7 @@ impl Tank {
         self.reset();
     }
 
-    pub(super) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         for l in &mut self.lines {
             l.reset();
         }
@@ -100,7 +100,7 @@ impl Tank {
 
     /// Decay as RT60 in seconds (at the nominal tick), damping as a
     /// one-pole corner in Hz. Block rate.
-    pub(super) fn voice(&mut self, fs: f32, rt60: f32, damp_hz: f32) {
+    pub fn voice(&mut self, fs: f32, rt60: f32, damp_hz: f32) {
         for i in 0..LINES {
             self.gain[i] = 10f32.powf(-3.0 * LENGTHS[i] / (rt60.max(0.05) * fs));
         }
@@ -110,7 +110,7 @@ impl Tank {
     }
 
     #[inline]
-    pub(super) fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
+    pub fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
         let mut dl = x[0] * self.in_gain;
         let mut dr = x[1] * self.in_gain;
         for ap in self.diffuse[0].iter_mut() {

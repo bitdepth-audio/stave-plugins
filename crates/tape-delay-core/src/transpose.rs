@@ -9,7 +9,7 @@ use stave::dsp::DelayLine;
 
 use super::reverse::sin2;
 
-pub(super) struct Transposer {
+pub struct Transposer {
     lines: [DelayLine; 2],
     phase: f32,
     window: f32,
@@ -18,18 +18,18 @@ pub(super) struct Transposer {
 impl Transposer {
     /// `window` in ticks — the grain. Longer reads smoother on
     /// octave-down, shorter tighter on octave-up.
-    pub(super) fn new(window: f32) -> Self {
+    pub fn new(window: f32) -> Self {
         Self { lines: [DelayLine::new(), DelayLine::new()], phase: 0.0, window }
     }
 
-    pub(super) fn prepare(&mut self) {
+    pub fn prepare(&mut self) {
         for l in &mut self.lines {
             l.allocate(self.window as usize + 8);
         }
         self.phase = 0.0;
     }
 
-    pub(super) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         for l in &mut self.lines {
             l.reset();
         }
@@ -37,7 +37,7 @@ impl Transposer {
     }
 
     #[inline]
-    pub(super) fn process(&mut self, x: [f32; 2], ratio: f32) -> [f32; 2] {
+    pub fn process(&mut self, x: [f32; 2], ratio: f32) -> [f32; 2] {
         let w = self.window;
         let p0 = self.phase;
         let p1 = if p0 >= 0.5 { p0 - 0.5 } else { p0 + 0.5 };

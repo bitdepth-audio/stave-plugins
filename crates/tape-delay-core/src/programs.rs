@@ -28,9 +28,9 @@ use super::tank::Tank;
 use super::transpose::Transposer;
 
 /// The nominal core tick rate — the pedal's wet path runs at 32 kHz.
-pub(super) const CORE_HZ: f32 = 32_000.0;
+pub const CORE_HZ: f32 = 32_000.0;
 /// TIME's ceiling in ms (params.rs) — every line is sized for it.
-pub(super) const MAX_TIME_MS: f32 = 1_200.0;
+pub const MAX_TIME_MS: f32 = 1_200.0;
 /// Program IV's reverse-reverb segment (it stretches with the clock).
 const IV_SEGMENT_MS: f32 = 700.0;
 /// Program I's reverse-reverb segment follows TIME, inside this floor.
@@ -43,7 +43,7 @@ const ORDERS: [[f32; 3]; 6] =
 
 /// The per-tick knob values (already glided at the host rate).
 #[derive(Copy, Clone)]
-pub(super) struct Knobs {
+pub struct Knobs {
     pub feedback: f32,
     pub regen: f32,
     pub x: f32,
@@ -51,7 +51,7 @@ pub(super) struct Knobs {
     pub len: f32,
 }
 
-pub(super) struct Programs {
+pub struct Programs {
     mode: usize,
     /// Machine one's line: the reverse delay (I–III), the first pitch
     /// delay (V).
@@ -75,7 +75,7 @@ pub(super) struct Programs {
 }
 
 impl Programs {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             mode: 0,
             a: [ReverseLine::new(), ReverseLine::new()],
@@ -94,7 +94,7 @@ impl Programs {
         }
     }
 
-    pub(super) fn prepare(&mut self) {
+    pub fn prepare(&mut self) {
         let max = ms_to_ticks(MAX_TIME_MS) as usize + 64;
         for (c, l) in self.a.iter_mut().enumerate() {
             l.prepare(max, c as f32 * 0.25);
@@ -115,7 +115,7 @@ impl Programs {
 
     /// Silence every buffer — called on a program change, behind the
     /// wet fade, so the new wiring never replays the old one's state.
-    pub(super) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         for (c, l) in self.a.iter_mut().enumerate() {
             l.reset(c as f32 * 0.25);
         }
@@ -137,7 +137,7 @@ impl Programs {
     }
 
     /// Block rate: the program and its voicing (decay from X).
-    pub(super) fn voice(&mut self, mode: usize, x: f32) {
+    pub fn voice(&mut self, mode: usize, x: f32) {
         self.mode = mode;
         let fs = CORE_HZ;
         let decay = 0.6 * (25.0f32 / 0.6).powf(x);
@@ -173,7 +173,7 @@ impl Programs {
 
     /// One core tick: stereo in, stereo wet out.
     #[inline]
-    pub(super) fn tick(&mut self, x: [f32; 2], k: Knobs) -> [f32; 2] {
+    pub fn tick(&mut self, x: [f32; 2], k: Knobs) -> [f32; 2] {
         match self.mode {
             0 => self.reverse_into_reverse(x, k),
             1 => self.reverse_into_octave(x, k, 2.0),
@@ -279,7 +279,7 @@ impl Programs {
 }
 
 #[inline]
-pub(super) fn ms_to_ticks(ms: f32) -> f32 {
+pub fn ms_to_ticks(ms: f32) -> f32 {
     ms * 0.001 * CORE_HZ
 }
 

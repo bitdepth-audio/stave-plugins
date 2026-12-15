@@ -18,22 +18,12 @@ use stave::prelude::*;
 
 use crate::params::HeirloomParams;
 
-mod clock;
-mod media;
-mod motion;
-mod path;
-mod programs;
-mod reverse;
-mod tank;
-mod telemetry;
-mod transpose;
-mod wet;
+use tape_delay_core::{ms_to_ticks, ClockDomain, Knobs, Motion, Programs, Wet, MAX_TIME_MS};
 
-use self::clock::ClockDomain;
+mod media;
+mod telemetry;
+
 use self::media::{Media, Wear};
-use self::motion::Motion;
-use self::programs::{ms_to_ticks, Knobs, Programs, MAX_TIME_MS};
-use self::wet::Wet;
 
 pub use self::telemetry::HeirloomTaps;
 
@@ -111,10 +101,10 @@ pub struct Heirloom {
 
 impl Plugin for Heirloom {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.heirloom.vst3",
-        name: "Stave Heirloom",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.heirloom.vst3",
+        name: "Heirloom",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Reverse machines played back off a worn record.",
         features: &[Feature::AudioEffect, Feature::Reverb, Feature::Delay, Feature::Stereo],
         ..Info::EFFECT

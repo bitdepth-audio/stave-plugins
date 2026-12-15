@@ -17,24 +17,24 @@ const TONE_Q: f32 = 1.0 / 1.4;
 /// The ceiling's knee: below it the stage is linear.
 const CEILING: f32 = 1.5;
 
-pub(super) struct Wet {
+pub struct Wet {
     /// TONE, per lane.
     tone: [Svf; 2],
 }
 
 impl Wet {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         Self { tone: [Svf::default(); 2] }
     }
 
-    pub(super) fn prepare(&mut self, host_hz: f32) {
+    pub fn prepare(&mut self, host_hz: f32) {
         for f in &mut self.tone {
             f.prepare(host_hz);
         }
     }
 
     #[inline]
-    pub(super) fn process(&mut self, x: [f32; 2], tone: f32, width: f32) -> [f32; 2] {
+    pub fn process(&mut self, x: [f32; 2], tone: f32, width: f32) -> [f32; 2] {
         // Per frame: TONE's glide is part of the instrument (a filter
         // sweep), so the corner follows the smoothed knob exactly.
         let hz = TONE_LO_HZ * (TONE_HI_HZ / TONE_LO_HZ).powf(tone);

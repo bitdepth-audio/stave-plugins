@@ -14,20 +14,9 @@ use stave::prelude::*;
 
 use crate::params::SagaParams;
 
-mod clock;
-mod motion;
-mod path;
-mod programs;
-mod reverse;
-mod tank;
-mod telemetry;
-mod transpose;
-mod wet;
+use tape_delay_core::{ms_to_ticks, ClockDomain, Knobs, Motion, Programs, Wet, MAX_TIME_MS};
 
-use self::clock::ClockDomain;
-use self::programs::{ms_to_ticks, Knobs, Programs, MAX_TIME_MS};
-use self::motion::Motion;
-use self::wet::Wet;
+mod telemetry;
 
 pub use self::telemetry::SagaTaps;
 
@@ -78,10 +67,10 @@ pub struct Saga {
 
 impl Plugin for Saga {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.saga.vst3",
-        name: "Stave Saga",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.saga.vst3",
+        name: "Saga",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Reverse delays and reverbs in series, on a clock you can pull.",
         features: &[Feature::AudioEffect, Feature::Reverb, Feature::Delay, Feature::Stereo],
         ..Info::EFFECT

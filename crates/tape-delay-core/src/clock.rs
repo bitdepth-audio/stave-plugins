@@ -23,7 +23,7 @@ use super::programs::CORE_HZ;
 /// Butterworth-4 as two SVF sections.
 const Q: [f32; 2] = [0.541_196, 1.306_563];
 
-pub(super) struct ClockDomain {
+pub struct ClockDomain {
     host_hz: f32,
     /// Core-tick position owed, fractional, in [0, 1).
     acc: f32,
@@ -36,7 +36,7 @@ pub(super) struct ClockDomain {
 }
 
 impl ClockDomain {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             host_hz: 48_000.0,
             acc: 0.0,
@@ -47,7 +47,7 @@ impl ClockDomain {
         }
     }
 
-    pub(super) fn prepare(&mut self, host_hz: f32) {
+    pub fn prepare(&mut self, host_hz: f32) {
         self.host_hz = host_hz;
         for f in self.aa_in.iter_mut().chain(&mut self.aa_out).flatten() {
             f.prepare(host_hz);
@@ -56,7 +56,7 @@ impl ClockDomain {
         self.set_clock(1.0);
     }
 
-    pub(super) fn reset(&mut self) {
+    pub fn reset(&mut self) {
         self.acc = 0.0;
         self.prev_in = [0.0; 2];
         self.hist = [[0.0; 4]; 2];
@@ -66,7 +66,7 @@ impl ClockDomain {
     }
 
     /// Re-voice the converter filters for a clock (block rate).
-    pub(super) fn set_clock(&mut self, clock: f32) {
+    pub fn set_clock(&mut self, clock: f32) {
         let corner = 0.45 * (CORE_HZ * clock).min(self.host_hz);
         for lane in self.aa_in.iter_mut().chain(&mut self.aa_out) {
             for (f, q) in lane.iter_mut().zip(Q) {
@@ -78,7 +78,7 @@ impl ClockDomain {
     /// One host frame. `clock` is the core speed (1 = 32 kHz);
     /// `core` runs one tick per call and may run 0..n times.
     #[inline]
-    pub(super) fn process(
+    pub fn process(
         &mut self,
         x: [f32; 2],
         clock: f32,

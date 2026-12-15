@@ -8,7 +8,7 @@
 
 use stave::dsp::DelayLine;
 
-pub(super) struct ReverseLine {
+pub struct ReverseLine {
     line: DelayLine,
     /// Sweep phase 0..1 through the current segment (head 0; head 1
     /// rides half a segment behind).
@@ -16,26 +16,26 @@ pub(super) struct ReverseLine {
 }
 
 impl ReverseLine {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         Self { line: DelayLine::new(), phase: 0.0 }
     }
 
     /// Size for segments up to `max_len` ticks. `offset` staggers the
     /// sweep (the right lane runs a quarter segment off the left, so
     /// the two ears splice at different instants — width for free).
-    pub(super) fn prepare(&mut self, max_len: usize, offset: f32) {
+    pub fn prepare(&mut self, max_len: usize, offset: f32) {
         self.line.allocate(2 * max_len + 8);
         self.phase = offset;
     }
 
-    pub(super) fn reset(&mut self, offset: f32) {
+    pub fn reset(&mut self, offset: f32) {
         self.line.reset();
         self.phase = offset;
     }
 
     /// The reversed read for a `len`-tick segment. Advances the sweep.
     #[inline]
-    pub(super) fn reverse(&mut self, len: f32) -> f32 {
+    pub fn reverse(&mut self, len: f32) -> f32 {
         let p0 = self.phase;
         let p1 = if p0 >= 0.5 { p0 - 0.5 } else { p0 + 0.5 };
         let g0 = sin2(p0);
@@ -50,12 +50,12 @@ impl ReverseLine {
 
     /// The ordinary forward tap, `d` ticks back.
     #[inline]
-    pub(super) fn forward(&self, d: f32) -> f32 {
+    pub fn forward(&self, d: f32) -> f32 {
         self.line.read(d)
     }
 
     #[inline]
-    pub(super) fn write(&mut self, x: f32) {
+    pub fn write(&mut self, x: f32) {
         self.line.write(x);
         self.line.advance();
     }
@@ -63,7 +63,7 @@ impl ReverseLine {
 
 /// sin²(πp): 0 at the splice, 1 mid-segment; sin²(πp) + sin²(π(p+½)) = 1.
 #[inline]
-pub(super) fn sin2(p: f32) -> f32 {
+pub fn sin2(p: f32) -> f32 {
     let s = (core::f32::consts::PI * p).sin();
     s * s
 }

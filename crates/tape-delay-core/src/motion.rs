@@ -16,7 +16,7 @@ const IV_OCTAVES: f32 = 1.0;
 /// MOD fully up wobbles the clock this many octaves either way.
 const MOD_OCTAVES: f32 = 0.05;
 
-pub(super) struct Motion {
+pub struct Motion {
     host_hz: f32,
     /// DIVE progress 0 (base) … 1 (at SHIFT).
     dive: f32,
@@ -29,7 +29,7 @@ pub(super) struct Motion {
 }
 
 impl Motion {
-    pub(super) fn new() -> Self {
+    pub fn new() -> Self {
         Self {
             host_hz: 48_000.0,
             dive: 0.0,
@@ -41,7 +41,7 @@ impl Motion {
         }
     }
 
-    pub(super) fn prepare(&mut self, host_hz: f32) {
+    pub fn prepare(&mut self, host_hz: f32) {
         self.host_hz = host_hz;
         self.dive = 0.0;
         self.phase = 0.0;
@@ -52,14 +52,14 @@ impl Motion {
     }
 
     /// Program IV's base clock from TIME's knob position (0..1).
-    pub(super) fn stretch(time01: f32) -> f32 {
+    pub fn stretch(time01: f32) -> f32 {
         ((0.5 - time01) * 2.0 * IV_OCTAVES).exp2()
     }
 
     /// One frame's clock. `shape`: 0 sine, 1 square, 2 random.
     #[inline]
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn tick(
+    pub fn tick(
         &mut self,
         base: f32,
         shift: f32,
