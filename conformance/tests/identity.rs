@@ -50,7 +50,7 @@ identities! {
     vault = stave_vault_vst3::Vault, "audio.bitdepth.vault.vst3", "B08D3A3D7965C2F26A8988F628E796EC", "937A36190C719553091740BAD89EAFD4";
     replica = stave_replica_vst3::Replica, "audio.bitdepth.replica.vst3", "8D8E8317C6679C794FAE9B0A3FF8CFF5", "BB0499C0BE8715DB33441D809114493F";
     worldline = stave_worldline_vst3::Worldline, "audio.bitdepth.worldline.vst3", "79A62045C16CB12475039BF20F8D933A", "3E75CE5A5F25872333CABB77181FC80F";
-    splinter = stave_splinter_vst3::Splinter, "com.ryanbahan.stave.splinter.vst3", "F66D951F5772715657B1F81A724A1F1B", "5FBB4C65A37DCDD775AB3DD7E17AA17E";
-    streak = stave_streak_vst3::Streak, "com.ryanbahan.stave.streak.vst3", "0259BC7FB51ED5C2AF6F13929F7B9D8E", "83074502E1FAECB4B8AEADC5422B2206";
+    splinter = stave_splinter_vst3::Splinter, "audio.bitdepth.splinter.vst3", "F66D951F5772715657B1F81A724A1F1B", "5FBB4C65A37DCDD775AB3DD7E17AA17E";
+    streak = stave_streak_vst3::Streak, "audio.bitdepth.streak.vst3", "0259BC7FB51ED5C2AF6F13929F7B9D8E", "83074502E1FAECB4B8AEADC5422B2206";
     strata = stave_strata_vst3::Strata, "audio.bitdepth.strata.vst3", "EADC4E27BD88D9D603D00AFA0D2A4804", "E2F96287649D784A4CB3596D4DD931AB";
 }

@@ -154,10 +154,10 @@ impl Splinter {
 
 impl Plugin for Splinter {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.splinter.vst3",
-        name: "Stave Splinter",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.splinter.vst3",
+        name: "Splinter",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Every stick hit but the head: rimshots, cross-sticks, rims, shells, hoops, stands, sticks, bells.",
         features: &[Feature::Instrument, Feature::Drum, Feature::Sampler, Feature::Stereo],
         ..Info::INSTRUMENT

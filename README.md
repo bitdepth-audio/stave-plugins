@@ -45,8 +45,8 @@ Steinberg VST3 validator and clap-validator
 | Dynamo | synth | a physical-modelling synth built from machinery that never existed |
 | Opal | synth | a 4-operator FM synth |
 | Chime | synth | a polyphonic sine/saw synth with a modulation matrix |
-| Stave Streak | granular | pixel sorting for sound: grains in a threshold mask re-laid by loudness, brightness, pitch or noise, the rest untouched |
-| Stave Splinter | drums | a sampled drum instrument of every stick hit but the head: rimshots, cross-sticks, rims, shells, hoops, stands, sticks, stick shots, buzzes, shoulder strokes on hats and crash, a bell (CC0 and CC BY 4.0 sources, see plugins/splinter/samples/CREDITS.md) |
+| Streak | granular | pixel sorting for sound: grains in a threshold mask re-laid by loudness, brightness, pitch or noise, the rest untouched |
+| Splinter | drums | a sampled drum instrument of every stick hit but the head: rimshots, cross-sticks, rims, shells, hoops, stands, sticks, stick shots, buzzes, shoulder strokes on hats and crash, a bell (CC0 and CC BY 4.0 sources, see plugins/splinter/samples/CREDITS.md) |
 
 `conformance/` holds the cross-plugin suites: plugin engines measured
 against the framework's alias, zipper, invariance and preset contracts.
