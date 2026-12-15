@@ -66,11 +66,11 @@ needless_range_loop = "allow"
 # sibling checkout at ../stave instead, see scripts/link-framework.sh.
 libc = "0.2"
 tape-delay-core = { path = "crates/tape-delay-core" }
-stave = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
-stave-dsp = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
-stave-host = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
-stave-measure = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
-stave-test = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
+stave = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
+stave-dsp = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
+stave-host = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
+stave-measure = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
+stave-test = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
 thiserror = "2"
 
 [profile.release]
