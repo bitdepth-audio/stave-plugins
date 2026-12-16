@@ -483,6 +483,9 @@ impl Neck {
                     self.note_off(key);
                 }
             }
+            // Per-note expression (and any kind to come): Alnico has no
+            // voice for it.
+            _ => {}
         }
     }
 

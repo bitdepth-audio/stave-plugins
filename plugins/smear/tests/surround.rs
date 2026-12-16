@@ -18,7 +18,7 @@ const BLOCKS: usize = 32;
 fn render(lanes: usize, sig: impl Fn(usize, usize) -> f32) -> Vec<Vec<f32>> {
     let layout = match lanes {
         2 => Layout::STEREO,
-        _ => Layout { input: Some(Channels::Surround51), output: Channels::Surround51, aux: &[] },
+        _ => Layout { input: Some(Channels::Surround51), output: Channels::Surround51, aux_in: &[], aux_out: &[] },
     };
     let mut h = [
         ("seed", 0.7),

@@ -25,6 +25,7 @@ fn note_on(key: i16, vel: f64) -> Event {
             channel: 0,
             velocity: vel,
             note_id: 1,
+            tuning: 0.0,
         }),
     }
 }

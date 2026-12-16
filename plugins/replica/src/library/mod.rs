@@ -173,31 +173,41 @@ impl Shared {
 /// # Host control
 ///
 /// A host loads a model and/or a response of its choosing by handing
-/// Replica a state chunk (VST3 `setState`, CLAP `state.load`) whose only
-/// section is this extra state — stave's chunk layout, little-endian:
+/// Replica a state chunk (VST3 `setState`, CLAP `state.load`): the
+/// instance's current state (from `getState`) with its extra state
+/// replaced by the lines to change, in stave's chunk layout,
+/// little-endian:
 ///
 /// ```text
-/// "STVE" | u32 1 (format) | u32 1 (state version)
+/// "STVE" | u32 1 (format) | u32 state version (the current chunk's)
+/// u32 1 (PARAMS) | u32 len | the current chunk's knob values, unchanged
 /// u32 2 (EXTRA) | u32 len | the text above (len bytes)
 /// u32 0 | u32 0 (end)
 /// ```
 ///
-/// With no PARAMS section every knob keeps its value. The file is read
-/// and built on the loader thread and reaches the audio thread through
-/// the lock-free exchange with a crossfade, exactly as a choice on the
-/// face does; the next `getState` holds the whole state, the new path
-/// included. Bitdepth's DAW builds this chunk (tools/bitdepth-daw,
-/// `models/replica.rs`); `host_chunk` here builds it for tests and
-/// tools. See docs/replica-model-format.md, "Loading from a host".
+/// The PARAMS section is what keeps the knobs: stave gives a parameter a
+/// chunk never mentions its default (exact-state semantics for presets
+/// and undo), so a chunk with only the extra state resets every knob.
+/// The file is read and built on the loader thread and reaches the audio
+/// thread through the lock-free exchange with a crossfade, exactly as a
+/// choice on the face does; the next `getState` holds the whole state,
+/// the new path included. Bitdepth's DAW builds this chunk
+/// (tools/bitdepth-daw, `models/replica.rs`); [`host_chunk`] here builds
+/// it for tests and tools. See docs/replica-model-format.md, "Loading
+/// from a host".
 pub fn encode_state(status: &Status) -> Vec<u8> {
     let path = |p: &Option<PathBuf>| p.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     format!("replica-state 1\nmodel={}\nir={}\n", path(&status.model_path), path(&status.ir_path)).into_bytes()
 }
 
 /// The state chunk a host hands Replica to load `model` and/or `ir`
-/// (`None`: leave that slot as it is) and change nothing else (see
-/// "Host control" on [`encode_state`]).
-pub fn host_chunk(model: Option<&Request>, ir: Option<&Request>) -> Vec<u8> {
+/// (`None`: leave that slot as it is) and change nothing else: `current`
+/// (the instance's `getState`) with its extra state replaced by the
+/// lines to change, every other section (the knobs, anything newer)
+/// kept as it is. With an empty or unreadable `current` (a fresh
+/// instance) the chunk holds the extra state alone, and the knobs take
+/// their defaults. See "Host control" on [`encode_state`].
+pub fn host_chunk(current: &[u8], model: Option<&Request>, ir: Option<&Request>) -> Vec<u8> {
     let line = |key: &str, r: &Request| match r {
         Request::Path(p) => format!("{key}={}\n", p.to_string_lossy()),
         Request::Nothing => format!("{key}=\n"),
@@ -205,13 +215,50 @@ pub fn host_chunk(model: Option<&Request>, ir: Option<&Request>) -> Vec<u8> {
     let mut text = String::from("replica-state 1\n");
     text.extend(model.map(|r| line("model", r)));
     text.extend(ir.map(|r| line("ir", r)));
+    let section = |out: &mut Vec<u8>, tag: u32, payload: &[u8]| {
+        out.extend_from_slice(&tag.to_le_bytes());
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(payload);
+    };
+    let (header, kept) = chunk_sections(current).unwrap_or(([1, 1], Vec::new()));
     let mut out = b"STVE".to_vec();
-    for word in [1u32, 1, 2, text.len() as u32] {
+    for word in header {
         out.extend_from_slice(&word.to_le_bytes());
     }
-    out.extend_from_slice(text.as_bytes());
+    for (tag, payload) in kept.into_iter().filter(|(tag, _)| *tag != EXTRA) {
+        section(&mut out, tag, payload);
+    }
+    section(&mut out, EXTRA, text.as_bytes());
     out.extend_from_slice(&[0; 8]);
     out
+}
+
+/// Stave's EXTRA section tag (the plugin's own state).
+const EXTRA: u32 = 2;
+
+/// A stave state chunk's header words (format, state version) and its
+/// sections (tag, payload) up to the end sentinel.
+type Sections<'a> = ([u32; 2], Vec<(u32, &'a [u8])>);
+
+/// `bytes` read as a stave state chunk; `None` if it is not one.
+fn chunk_sections(bytes: &[u8]) -> Option<Sections<'_>> {
+    let word = |at: usize| bytes.get(at..at + 4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]));
+    if bytes.get(..4) != Some(b"STVE".as_slice()) {
+        return None;
+    }
+    let header = [word(4)?, word(8)?];
+    let mut sections = Vec::new();
+    let mut at = 12;
+    while at < bytes.len() {
+        let (tag, len) = (word(at)?, word(at + 4)? as usize);
+        if tag == 0 {
+            break;
+        }
+        let start = at + 8;
+        sections.push((tag, bytes.get(start..start.checked_add(len)?)?));
+        at = start + len;
+    }
+    Some((header, sections))
 }
 
 /// The paths a session chose (`None`: that line is absent; an empty
