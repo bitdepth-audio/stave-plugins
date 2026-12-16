@@ -3,10 +3,18 @@
 
 use stave::prelude::*;
 
+use cab::CabLibrary;
+
 param_enum! {
     /// DROP: off, down one to seven semitones (the classic drop pedal's
     /// range), or an octave.
     pub const DROP_STEPS: DropTuning = ["OFF", "−1", "−2", "−3", "−4", "−5", "−6", "−7", "OCT"];
+}
+
+param_enum! {
+    /// The cab's impulse response: the three factory 4x12s, or the user's
+    /// file (loaded from the CAB page; the session keeps the response).
+    pub const CAB_IMPULSES: CabImpulse = ["FORGE", "SLAG", "SPARK", "USER"];
 }
 
 impl DropTuning {
@@ -20,8 +28,9 @@ impl DropTuning {
     }
 }
 
-// DEFAULTS = the rhythm brief (2026-07-26): load anvil into tolex
-// and the pair IS the metalcore rig, no knob touched.
+// DEFAULTS = the rhythm brief (2026-07-26), now with its own cab: a new
+// instance is the whole metalcore rig, head into FORGE 412, no knob
+// touched. Into a cab plugin (Tolex), switch CAB off.
 #[derive(Params)]
 pub struct AnvilParameters {
     /// Preamp drive into the cascade, dB.
@@ -79,6 +88,21 @@ pub struct AnvilParameters {
     /// The pedal's dry/shifted blend: 1 = a true downtune, less = the
     /// dry guitar doubled under its drop.
     pub drop_blend: FloatParam,
+    /// CAB: the cabinet after the head, in or out. On for a new instance;
+    /// a session saved before the cab existed loads with it off (it was
+    /// feeding a cab of its own).
+    pub cab_on: BoolParam,
+    /// Which impulse response the cab plays.
+    pub cab_ir: EnumParam<CabImpulse>,
+    /// High-pass after the cabinet: rumble out (20 Hz = open).
+    pub cab_low_cut: FloatParam,
+    /// Low-pass after the cabinet: air out (20 kHz = open).
+    pub cab_high_cut: FloatParam,
+    /// The cabinet against the head without it.
+    pub cab_mix: FloatParam,
+    /// The cab's engine, loader and face state.
+    #[param(skip)]
+    pub cab_library: Arc<CabLibrary>,
 }
 
 impl Default for AnvilParameters {
@@ -163,6 +187,24 @@ impl Default for AnvilParameters {
                 .unit(Unit::Percent)
                 .group("Drop")
                 .smooth(Smooth::ms(20.0)),
+            cab_on: BoolParam::new(ParamId(23), "cab", true).group("Cab").names("OFF", "ON"),
+            cab_ir: EnumParam::new(ParamId(24), "ir", CabImpulse(0)).group("Cab"),
+            cab_low_cut: FloatParam::new(ParamId(25), "low cut", Range::log(20.0, 300.0))
+                .default(20.0)
+                .unit(Unit::Hz)
+                .group("Cab")
+                .smooth(Smooth::ms(20.0)),
+            cab_high_cut: FloatParam::new(ParamId(26), "high cut", Range::log(2_000.0, 20_000.0))
+                .default(20_000.0)
+                .unit(Unit::Hz)
+                .group("Cab")
+                .smooth(Smooth::ms(20.0)),
+            cab_mix: FloatParam::new(ParamId(27), "cab mix", Range::linear(0.0, 1.0))
+                .default(1.0)
+                .unit(Unit::Percent)
+                .group("Cab")
+                .smooth(Smooth::ms(20.0)),
+            cab_library: Arc::new(CabLibrary::new(&crate::cab::CABINETS)),
         }
     }
 }

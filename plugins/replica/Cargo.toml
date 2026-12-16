@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 stave.workspace = true
+exchange.workspace = true
 
 [dev-dependencies]
 stave-test.workspace = true

@@ -15,9 +15,11 @@ use stave_test::PluginHarness;
 const SAMPLE_RATE: f32 = 48_000.0;
 const BLOCK_SIZE: usize = 256;
 
+/// The head's laws: CAB off (the cab has its own, tests/cab.rs).
 fn render_plugin(parameter_values: &[(&'static str, f64)], input: &[f32]) -> Vec<f32> {
     let mut harness = parameter_values
         .iter()
+        .chain(&[("cab", 0.0)])
         .fold(
             PluginHarness::<Anvil>::builder().sample_rate(SAMPLE_RATE).block_size(BLOCK_SIZE),
             |builder, (parameter_name, parameter_value)| builder.set(parameter_name, *parameter_value),

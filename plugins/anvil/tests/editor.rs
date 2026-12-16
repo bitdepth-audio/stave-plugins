@@ -37,3 +37,21 @@ fn the_bypass_footswitch_latches() {
     ui.click("bypass");
     assert_eq!(ui.value("bypass"), 0.0);
 }
+
+#[test]
+fn load_asks_for_an_audio_file_and_moves_the_selector_to_user() {
+    let mut ui = FaceDriver::of::<Anvil>();
+    // The CAB page, the third view.
+    ui.show(&[Visibility::Page { key: 1, page: 2 }]);
+    let load = ui.grabs("cab window")[0].area.centre();
+    ui.click(load);
+    let request = ui.take_open().expect("LOAD opens the file dialog");
+    for ok in ["cab.wav", "Cab.WAV", "cab.aif", "cab.aiff"] {
+        assert!(request.accepts(std::path::Path::new(ok)), "{ok}");
+    }
+    assert!(!ui.deliver(&request, "cab.mp3"), "a type it does not read is refused");
+    assert_eq!(ui.value("ir"), 0.0);
+    assert!(ui.deliver(&request, "/irs/My Cab.wav"));
+    assert_eq!(ui.value("ir"), 3.0, "the USER slot, as an edit the host sees");
+    ui.assert_bracketed();
+}

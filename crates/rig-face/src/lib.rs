@@ -1,7 +1,9 @@
-//! Flat app chrome for the header: the window's controls (views,
-//! presets, output, bypass) drawn as software, not hardware, the way
-//! amp sims set a plain toolbar above the rendered rig. stave-face's
-//! parts are all hardware, so these live here until the look settles.
+//! The amp heads' rig face (Anvil, Halo): flat app chrome for the header
+//! — the window's controls (input, views, presets, output, bypass) drawn
+//! as software, not hardware, the way amp sims set a plain toolbar above
+//! the rendered rig — the stage the rig stands on, and the die-cast pedal
+//! enclosure. stave-face's parts are all hardware, so these live here
+//! until the look settles.
 
 use std::f64::consts::PI;
 use std::string::String;
@@ -103,6 +105,12 @@ pub fn stage(content: FaceNode) -> FaceNode {
     stack(vec![leaf(Stage, 0.0, 0.0).width(Dim::Fill(1.0)).height(Dim::Fill(1.0)), content]).align(Align::Stretch)
 }
 
+/// A head standing on the stage: its own height, centred in the view
+/// (the pedals set the view's height).
+pub fn on_stage(head: FaceNode) -> FaceNode {
+    column(vec![spacer(), head, spacer()]).align(Align::Stretch)
+}
+
 // ----------------------------------------------------------- view tabs
 
 /// Line icons for the view tabs.
@@ -110,6 +118,7 @@ pub fn stage(content: FaceNode) -> FaceNode {
 pub enum Icon {
     Pedal,
     Amp,
+    Cab,
 }
 
 fn icon(s: &mut Scene, i: Icon, c: Pt, col: Color) {
@@ -133,6 +142,14 @@ fn icon(s: &mut Scene, i: Icon, c: Pt, col: Color) {
                 s.solid(Path::circle(pt(c.x - 6.0 + 4.0 * f64::from(k), c.y - 4.3), 0.8), col);
             }
             outline(s, Path::new().move_to(pt(c.x - 4.0, c.y - 9.0)).line_to(pt(c.x + 4.0, c.y - 9.0)), col, w);
+        }
+        Icon::Cab => {
+            // A 4x12 from the front: the box and its four speakers.
+            outline(s, rounded(c.x - 9.0, c.y - 9.0, 18.0, 18.0, 2.0), col, w);
+            for (dx, dy) in [(-4.2, -4.2), (4.2, -4.2), (-4.2, 4.2), (4.2, 4.2)] {
+                outline(s, Path::circle(pt(c.x + dx, c.y + dy), 2.9), col, 1.2);
+                s.solid(Path::circle(pt(c.x + dx, c.y + dy), 0.9), col);
+            }
         }
     }
 }
