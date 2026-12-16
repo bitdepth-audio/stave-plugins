@@ -29,6 +29,18 @@
 //! notes; pitch bend moves every voice ±2 semitones; the mod wheel is
 //! VIBRATO depth (a 5.5 Hz sine, ±[`VIBRATO_ST`] at full wheel) and
 //! aftertouch digs the same vibrato in (the deeper of the two wins).
+//!
+//! PER-NOTE EXPRESSION (MPE, MIDI 2.0, CLAP and VST3 note expression,
+//! all one model by the time it gets here; the rack smooths it, 5 ms):
+//! * PITCH glides the note, on top of the channel's bend and vibrato and
+//!   the matrix's pitch displacement;
+//! * TIMBRE blends the oscillator from sine (0) to saw (1); until a
+//!   note's first timbre the SHAPE knob alone picks the waveform;
+//! * PRESSURE scales the level after the attack, −18 dB at none to
+//!   0 dB at full (the attack itself is never cut);
+//! * VOLUME scales the level; PAN places the note, constant power.
+//!
+//! A note with none of it plays exactly as Chime always has.
 
 use stave::dsp::{
     hz_of_key, mod_lfo_rate, rise, standard_sources, sympathy, Adsr, AdsrConfig, Ensemble, ModLfo,
@@ -36,6 +48,7 @@ use stave::dsp::{
 };
 use stave::expression::DEFAULT_BEND_SEMITONES;
 use stave::prelude::*;
+use stave::NoteExpressionKind as X;
 
 use crate::params::{ChimeParams, LfoTrig, Shape};
 
@@ -51,6 +64,15 @@ const VOICE_GAIN: f32 = 0.25;
 pub const VIBRATO_ST: f32 = 0.5;
 /// The vibrato's rate: a player's, not an LFO knob's.
 const VIBRATO_HZ: f32 = 5.5;
+
+/// What no pressure leaves of a note's level after its attack.
+pub const PRESSURE_FLOOR_DB: f32 = -18.0;
+/// How long, after the attack, pressure takes to take hold (so the end
+/// of the attack is not a step).
+const PRESSURE_ONSET_S: f32 = 0.02;
+/// Recompute the pressure gain when pressure moved more than this
+/// (≈ 0.02 dB at the steepest).
+const REPRESS: f32 = 1.0 / 1024.0;
 
 mod matrix;
 use matrix::Routes;
@@ -82,6 +104,20 @@ pub struct ChimeVoice {
     decay_scale: f32,
     /// Per-slot lag states (the shaping chain's memory).
     lags: [f32; 4],
+    /// The timbre blend's two waveforms, phase-locked to `osc` from the
+    /// note's first timbre on.
+    sine: Osc,
+    saw: Osc,
+    blending: bool,
+    /// How many frames the attack takes (`sources.age` counts the
+    /// note's frames).
+    attack_frames: u32,
+    sample_rate: f32,
+    /// The frequency the oscillators run at now.
+    now_hz: f32,
+    /// The pressure `pressure_gain` was computed for, and that gain.
+    pressed: f32,
+    pressure_gain: f32,
 }
 
 impl ChimeVoice {
@@ -107,6 +143,14 @@ impl ChimeVoice {
             },
             decay_scale: 1.0,
             lags: [0.0; 4],
+            sine: Osc::new(Waveform::Sine),
+            saw: Osc::new(Waveform::Saw),
+            blending: false,
+            attack_frames: 0,
+            sample_rate: 48_000.0,
+            now_hz: 0.0,
+            pressed: 1.0,
+            pressure_gain: 1.0,
         }
     }
 
@@ -133,6 +177,7 @@ impl ChimeVoice {
 
     fn set(&mut self, env: AdsrConfig, waveform: Waveform) {
         self.base_env = env;
+        self.attack_frames = (env.attack_ms * 0.001 * self.sample_rate) as u32;
         self.env.set(&self.scaled_env());
         self.osc.set_waveform(waveform);
     }
@@ -151,12 +196,47 @@ impl ChimeVoice {
             self.env.set(&self.scaled_env());
         }
     }
+
+    /// One frame's displacement: the matrix's and the player's glide
+    /// toward their targets, `note` (the note's own pitch, semitones)
+    /// rides on top, and the oscillators are retuned when the total
+    /// moved. Returns the level displacement's gain.
+    fn displace(&mut self, note: f32) -> f32 {
+        // Displacements glide toward their block-rate targets; the
+        // glide is the anti-zipper, not the modulation (routes are
+        // the modulation).
+        self.pitch_st += self.glide * (self.pitch_st_target - self.pitch_st);
+        self.level_db += self.glide * (self.level_db_target - self.level_db);
+        self.expr_st += self.glide * (self.expr_st_target - self.expr_st);
+        let st = self.pitch_st + self.expr_st + note;
+        let st = if st.abs() > 1e-4 { st } else { 0.0 };
+        if st != self.tuned_st {
+            let f = self.hz * (st / 12.0).exp2();
+            self.now_hz = f;
+            if self.blending {
+                self.sine.set_frequency(hz(f));
+                self.saw.set_frequency(hz(f));
+            } else {
+                self.osc.set_frequency(hz(f));
+            }
+            self.tuned_st = st;
+        }
+        if self.level_db.abs() > 1e-4 {
+            db_to_amp(self.level_db)
+        } else {
+            1.0
+        }
+    }
 }
 
 impl Voice for ChimeVoice {
     fn prepare(&mut self, sample_rate: f32) {
         self.osc.prepare(sample_rate);
+        self.sine.prepare(sample_rate);
+        self.saw.prepare(sample_rate);
         self.env.prepare(sample_rate);
+        self.sample_rate = sample_rate;
+        self.attack_frames = (self.base_env.attack_ms * 0.001 * sample_rate) as u32;
         // ~5 ms displacement glide (block-rate targets, no zipper).
         self.glide = 1.0 - (-1.0 / (0.005 * sample_rate)).exp();
         self.reset();
@@ -172,11 +252,15 @@ impl Voice for ChimeVoice {
         self.expr_st_target = 0.0;
         self.expr_st = 0.0;
         self.tuned_st = 0.0;
+        self.blending = false;
     }
     fn note_on(&mut self, hz: f32, velocity: f32) {
         self.hz = hz;
         self.osc.set_frequency(Hz::new(hz));
         self.tuned_st = 0.0;
+        self.now_hz = hz;
+        self.blending = false;
+        (self.pressed, self.pressure_gain) = (1.0, 1.0);
         self.osc.reset(); // same attack every time: reproducible by construction
         self.env.gate_on();
         self.sources.note_on(Hz::new(hz), velocity);
@@ -193,26 +277,61 @@ impl Voice for ChimeVoice {
     fn level(&self) -> f32 {
         self.env.level() * self.sources.velocity
     }
+    /// A note no expression has touched: the plain path.
     fn tick(&mut self) -> (f32, f32) {
         self.sources.tick();
-        // Displacements glide toward their block-rate targets; the
-        // glide is the anti-zipper, not the modulation (routes are
-        // the modulation).
-        self.pitch_st += self.glide * (self.pitch_st_target - self.pitch_st);
-        self.level_db += self.glide * (self.level_db_target - self.level_db);
-        self.expr_st += self.glide * (self.expr_st_target - self.expr_st);
-        let st = self.pitch_st + self.expr_st;
-        let st = if st.abs() > 1e-4 { st } else { 0.0 };
-        if st != self.tuned_st {
-            self.osc.set_frequency(hz(self.hz * (st / 12.0).exp2()));
-            self.tuned_st = st;
-        }
-        let g = if self.level_db.abs() > 1e-4 {
-            db_to_amp(self.level_db)
-        } else {
-            1.0
-        };
+        let g = self.displace(0.0);
         let y = self.osc.next() * self.env.next() * self.sources.velocity * g;
+        (y, y)
+    }
+
+    const EXPRESSIVE: bool = true;
+
+    fn tick_expressive(&mut self, x: &stave::NoteExpressions) -> (f32, f32) {
+        self.sources.tick();
+        // The note's own pitch (smoothed by the rack) rides on the
+        // matrix's and the player's: with none, the plain path's tuning.
+        let g = self.displace(x.get(X::Pitch));
+        let wave = if x.touched(X::Timbre) {
+            if !self.blending {
+                // The blend takes over where the oscillator is.
+                self.blending = true;
+                for o in [&mut self.sine, &mut self.saw] {
+                    o.set_frequency(hz(self.now_hz));
+                    o.set_phase(self.osc.phase());
+                }
+            }
+            // The saw inverted: a rising saw's fundamental is the
+            // sine's upside down, and a blend would cancel it.
+            let t = x.get(X::Timbre);
+            let (s, w) = (self.sine.next(), -self.saw.next());
+            s + t * (w - s)
+        } else {
+            self.osc.next()
+        };
+        let mut y = wave * self.env.next() * self.sources.velocity * g;
+        if x.touched(X::Pressure) {
+            // −18 dB at no pressure, 0 dB at full, taking hold over the
+            // 20 ms after the attack: the strike is never cut.
+            let past = self.sources.age.saturating_sub(self.attack_frames) as f32;
+            let hold = (past / (PRESSURE_ONSET_S * self.sample_rate)).min(1.0);
+            let pressure = x.get(X::Pressure);
+            if (pressure - self.pressed).abs() > REPRESS
+                || (pressure != self.pressed && (pressure == 0.0 || pressure == 1.0))
+            {
+                self.pressed = pressure;
+                self.pressure_gain = db_to_amp(PRESSURE_FLOOR_DB * (1.0 - pressure));
+            }
+            y *= 1.0 + hold * (self.pressure_gain - 1.0);
+        }
+        if x.touched(X::Volume) {
+            y *= x.get(X::Volume);
+        }
+        if x.touched(X::Pan) {
+            let theta = x.get(X::Pan) * core::f32::consts::FRAC_PI_2;
+            let (l, r) = (theta.cos(), theta.sin());
+            return (y * l * core::f32::consts::SQRT_2, y * r * core::f32::consts::SQRT_2);
+        }
         (y, y)
     }
 }
@@ -284,6 +403,9 @@ impl Plugin for Chime {
     const CPU_BUDGET: Budget = Budget::per_channel(450.0);
     /// An instrument: no audio in, stereo out — stated.
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
+    /// Per-note pitch, timbre, pressure, volume and pan (module docs).
+    const NOTE_EXPRESSIONS: &'static [NoteExpressionKind] =
+        &[X::Pitch, X::Timbre, X::Pressure, X::Volume, X::Pan];
     type Params = ChimeParams;
 
     fn new(params: &Arc<ChimeParams>, telemetry: &Telemetry) -> Self {

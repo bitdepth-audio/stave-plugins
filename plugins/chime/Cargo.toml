@@ -16,6 +16,7 @@ stave.workspace = true
 
 [dev-dependencies]
 stave-test.workspace = true
+stave-host.workspace = true
 
 [lints]
 workspace = true

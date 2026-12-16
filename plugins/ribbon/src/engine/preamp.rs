@@ -29,8 +29,13 @@ impl Preamp {
     pub(super) fn prepare(&mut self, sample_rate: f32) {
         for (t, c) in self.tubes.iter_mut().zip(self.couplers.iter_mut()) {
             t.prepare(sample_rate);
-            let bypass_farads = 22e-3 / t.cathode_ohms();
-            t.set_bias(Bias::Cathode { bypass_farads });
+            // Rk is the one the stage solves under cathode bias: switch,
+            // then size the cap from it, so the RC is 22 ms from the
+            // first prepare on.
+            for _ in 0..2 {
+                let bypass_farads = 22e-3 / t.cathode_ohms();
+                t.set_bias(Bias::Cathode { bypass_farads });
+            }
             c.prepare(sample_rate);
         }
     }
