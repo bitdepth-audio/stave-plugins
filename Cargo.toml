@@ -72,12 +72,12 @@ tape-delay-core = { path = "crates/tape-delay-core" }
 exchange = { path = "crates/exchange" }
 cab = { path = "crates/cab" }
 rig-face = { path = "crates/rig-face" }
-stave = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
-stave-dsp = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
-stave-host = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
-stave-measure = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
-stave-test = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
-stave-wav = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
+stave = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-dsp = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-host = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-measure = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-test = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-wav = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
 thiserror = "2"
 
 [profile.release]
