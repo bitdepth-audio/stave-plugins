@@ -25,6 +25,7 @@ fn note(frame: usize, on: bool, key: i16, vel: f64, id: i32) -> Event {
             channel: 0,
             velocity: vel,
             note_id: id,
+            tuning: 0.0,
         }),
     }
 }
