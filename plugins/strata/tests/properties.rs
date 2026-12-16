@@ -198,7 +198,7 @@ fn states_differ() {
             let (y, _) = render(&[("state", f64::from(s))], &x);
             let freqs: Vec<f64> = (0..48).map(|i| 60.0 * (200.0f64).powf(i as f64 / 47.0)).collect();
             let mut p = vec![0.0f64; freqs.len()];
-            for seg in y[4_800..].chunks_exact(4_096) {
+            for seg in y[4_800..].as_chunks::<4_096>().0 {
                 for (k, f) in freqs.iter().enumerate() {
                     let (mut re, mut im) = (0.0, 0.0);
                     for (n, v) in seg.iter().enumerate() {
