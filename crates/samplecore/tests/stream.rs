@@ -165,10 +165,11 @@ fn memory_is_what_the_formula_says() {
     let loaded = streaming::load_sfz_file(&dir.join("library.sfz")).expect("streamed");
     let inst = &loaded.instrument;
     // Heads, plus for the even (looped, sustain) files the loop with its
-    // crossfade lead-in and guard, and PRELOAD frames past its end.
+    // crossfade lead-in and the interpolator's reach, and PRELOAD frames past its end.
     // loop_end is inclusive in SFZ: the loop ends (exclusive) one past it.
     let (ls, le, xf) = (frames / 2, frames / 2 + samplecore::synthetic::LOOP + 1, u64::from(LIBRARY_RATE) / 10);
-    let looped_span = (le + PRELOAD as u64) - (ls - xf - 4);
+    let g = samplecore::interp::HALF as u64 + 2;
+    let looped_span = (le + PRELOAD as u64) - (ls - xf - g);
     let expect = 16 * PRELOAD as u64 * 2 * 4 + 8 * looped_span * 2 * 4;
     assert_eq!(inst.resident_bytes() as u64, expect);
     let _ = std::fs::remove_dir_all(&dir);

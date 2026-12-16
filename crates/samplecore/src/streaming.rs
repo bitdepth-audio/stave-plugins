@@ -216,6 +216,30 @@ impl Bank {
         Some(unsafe { (*ring).as_ptr().add(at).read() })
     }
 
+    /// Frames `k..k + n` of slot `i`'s run in one piece of the ring
+    /// (interleaved, the bank's channels), if they are published and do
+    /// not wrap. In [`Deadline::Offline`] waits for them.
+    #[inline]
+    pub fn window(&self, i: usize, gen: u32, k: u64, n: usize, avail: &mut u64) -> Option<&[f32]> {
+        let at = k as usize % RING;
+        if at + n > RING {
+            return None;
+        }
+        let last = k + n as u64 - 1;
+        // Publishes (and in Offline, waits for) everything up to `last`.
+        self.frame(i, gen, last, 0, avail)?;
+        let ring = self.slots[i].ring.get();
+        // SAFETY: every frame of the window is below `written` (checked
+        // just above), so the streamer will not write these cells while
+        // `consumed` (this voice's) is at or below `k`.
+        Some(unsafe { core::slice::from_raw_parts((*ring).as_ptr().add(at * self.channels), n * self.channels) })
+    }
+
+    /// The channels each frame of a ring holds.
+    pub fn channels(&self) -> usize {
+        self.channels
+    }
+
     /// Count `n` frames played as silence.
     #[inline]
     pub fn underrun(&self, n: u64) {
