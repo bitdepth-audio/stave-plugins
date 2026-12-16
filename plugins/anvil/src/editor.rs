@@ -1,10 +1,13 @@
-//! The anvil face: two views, flipped from the header.
+//! The anvil face: three views, flipped from the header.
 //!
 //! - PEDALS: the two pedals around the head, each its own enclosure.
 //!   DROP sits in front of the amp (interval, sub, blend); COLLAPSE sits
 //!   in the effects loop after it (loops of the head that decay).
 //! - AMP: the head itself, one row of printed sections in signal order:
 //!   preamp, tone stack, power amp, voicing.
+//! - CAB: the cabinet after the head, the same head-and-grille build:
+//!   the impulse response (three factory 4x12s or a file), its response
+//!   through the cuts, the cuts, and the cab's on/off and mix.
 //!
 //! The header carries what every view needs: the view tabs, the preset
 //! browser, the output level and bypass.
@@ -13,7 +16,10 @@ use stave::face::photo::hex;
 use stave::face::{CapStyle, Cloth, Coat, Coverings, Finish, Hardware, Palette, Typography};
 use stave::prelude::*;
 
-use crate::chrome::{bar, pedal, power, preset_field, ring, stage, view_tabs, Icon};
+use cab::face::{controls, CabBinds};
+use rig_face::{bar, on_stage, pedal, power, preset_field, ring, stage, view_tabs, Icon};
+
+use crate::AnvilTaps;
 use crate::params::AnvilParameters;
 
 /// Black crinkle faceplate, chrome print, ivory chicken-heads, black
@@ -63,6 +69,10 @@ fn theme() -> Theme {
 /// The editor-local page set the header's tabs flip.
 const VIEWS: u32 = 1;
 
+/// The grille under the AMP and CAB controls: the badge's strip, the
+/// same on both pages, so the controls keep the height.
+const GRILLE_H: f64 = 64.0;
+
 /// A titled section: one row of controls, bottoms aligned.
 fn section(title: &'static str, controls: Vec<FaceNode>, gap: f64) -> FaceNode {
     Plate::titled(title).around(row(controls).gap(gap).align(Align::End))
@@ -73,7 +83,7 @@ pub fn face(p: &AnvilParameters) -> Face {
     let gap = theme.space(3);
 
     // ---- header: identity · view tabs · presets, output, bypass ----
-    let tabs = vec![("PEDALS", Icon::Pedal), ("AMP", Icon::Amp)];
+    let tabs = vec![("PEDALS", Icon::Pedal), ("AMP", Icon::Amp), ("CAB", Icon::Cab)];
     // ---- toolbar: flat software chrome, not hardware -------------------
     // input · (views over presets, centred) · output, bypass. The two
     // sides are the same width so the centre column sits dead centre.
@@ -133,7 +143,29 @@ pub fn face(p: &AnvilParameters) -> Face {
     ])
     .gap(gap)
     .align(Align::Stretch);
-    let amp = Panel { margin: 0.0, ..Panel::amp_head() }.grille(Side::Bottom, 120.0, Some("ANVIL")).cloth(Cloth::Mesh).letters().around(amp);
+    let amp = Panel { margin: 0.0, ..Panel::amp_head() }.grille(Side::Bottom, GRILLE_H, Some("ANVIL")).cloth(Cloth::Mesh).letters().around(amp);
+    let amp = on_stage(amp);
+
+    // ---- CAB -----------------------------------------------------------
+    let binds = CabBinds {
+        on: p.cab_on.bind(),
+        ir: p.cab_ir.bind(),
+        low_cut: p.cab_low_cut.bind(),
+        high_cut: p.cab_high_cut.bind(),
+        mix: p.cab_mix.bind(),
+    };
+    let cab = controls(&p.cab_library, binds, Tabs::of(&p.cab_ir).node(), AnvilTaps::CAB, theme.space(4));
+    let cab = row(vec![
+        section("CABINET", vec![cab.cabinet], gap),
+        section("RESPONSE", vec![cab.response], gap),
+        section("FILTER", cab.filter, gap),
+        section("OUTPUT", cab.output, gap),
+    ])
+    .gap(gap)
+    .align(Align::Stretch)
+    .width(Dim::Fill(1.0));
+    let cab = Panel { margin: 0.0, ..Panel::amp_head() }.grille(Side::Bottom, GRILLE_H, Some("ANVIL")).cloth(Cloth::Mesh).letters().around(cab);
+    let cab = on_stage(cab);
 
     // ---- PEDALS --------------------------------------------------------
     // Two stompboxes in signal order: controls across the top, the name
@@ -172,7 +204,7 @@ pub fn face(p: &AnvilParameters) -> Face {
         .gap(theme.space(7))
         .align(Align::Center);
 
-    let views = vec![pedals, amp];
+    let views = vec![pedals, amp, cab];
     // No case around the window: the toolbar, then the rig on a plain
     // backdrop, so the amp head and the pedals are the only hardware.
     let stage = stage(pages(VIEWS, views).pad(theme.space(6)));

@@ -71,6 +71,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cab"
+version = "0.0.1"
+dependencies = [
+ "exchange",
+ "stave",
+ "stave-wav",
+]
+
+[[package]]
 name = "cc"
 version = "1.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -157,6 +166,10 @@ dependencies = [
  "libc",
  "windows-sys",
 ]
+
+[[package]]
+name = "exchange"
+version = "0.0.1"
 
 [[package]]
 name = "find-msvc-tools"
@@ -451,6 +464,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
+name = "rig-face"
+version = "0.0.1"
+dependencies = [
+ "stave",
+]
+
+[[package]]
 name = "rustfft"
 version = "6.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -580,7 +600,7 @@ checksum = "149309498a5f7334b12ddae0cad8aba81ce785fe91755068867e017cf98fee46"
 [[package]]
 name = "stave"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-au",
  "stave-clap",
@@ -618,16 +638,19 @@ dependencies = [
 name = "stave-anvil-vst3"
 version = "0.0.1"
 dependencies = [
+ "cab",
+ "rig-face",
  "rustfft",
  "stave",
  "stave-test",
  "stave-tolex-vst3",
+ "stave-wav",
 ]
 
 [[package]]
 name = "stave-au"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-au-sys",
  "stave-core",
@@ -638,7 +661,7 @@ dependencies = [
 [[package]]
 name = "stave-au-sys"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 
 [[package]]
 name = "stave-ballast-vst3"
@@ -660,7 +683,7 @@ dependencies = [
 [[package]]
 name = "stave-clap"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-clap-sys",
  "stave-core",
@@ -673,7 +696,7 @@ dependencies = [
 [[package]]
 name = "stave-clap-sys"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 
 [[package]]
 name = "stave-contour-vst3"
@@ -686,7 +709,7 @@ dependencies = [
 [[package]]
 name = "stave-core"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "loom",
  "stave-dsp",
@@ -698,7 +721,7 @@ dependencies = [
 [[package]]
 name = "stave-dsp"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 
 [[package]]
 name = "stave-dynamo-vst3"
@@ -730,7 +753,7 @@ dependencies = [
 [[package]]
 name = "stave-face"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-core",
  "stave-dsp",
@@ -741,7 +764,7 @@ dependencies = [
 [[package]]
 name = "stave-font"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "skrifa",
  "stave-raster",
@@ -789,7 +812,7 @@ dependencies = [
 [[package]]
 name = "stave-host"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "clack-extensions",
  "clack-host",
@@ -830,7 +853,7 @@ dependencies = [
 [[package]]
 name = "stave-macros"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -840,7 +863,7 @@ dependencies = [
 [[package]]
 name = "stave-measure"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "serde",
  "stave-dsp",
@@ -858,7 +881,7 @@ dependencies = [
 [[package]]
 name = "stave-model"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 
 [[package]]
 name = "stave-moduleinfo"
@@ -936,7 +959,7 @@ dependencies = [
 [[package]]
 name = "stave-raster"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-ui",
 ]
@@ -945,6 +968,7 @@ dependencies = [
 name = "stave-replica-vst3"
 version = "0.0.1"
 dependencies = [
+ "exchange",
  "stave",
  "stave-host",
  "stave-test",
@@ -1029,7 +1053,7 @@ dependencies = [
 [[package]]
 name = "stave-telemetry"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "loom",
 ]
@@ -1037,7 +1061,7 @@ dependencies = [
 [[package]]
 name = "stave-test"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "assert_no_alloc",
  "miniz_oxide",
@@ -1066,12 +1090,12 @@ dependencies = [
 [[package]]
 name = "stave-ui"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 
 [[package]]
 name = "stave-ui-cocoa"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1082,7 +1106,7 @@ dependencies = [
 [[package]]
 name = "stave-ui-shell"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1094,7 +1118,7 @@ dependencies = [
 [[package]]
 name = "stave-ui-win32"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1105,7 +1129,7 @@ dependencies = [
 [[package]]
 name = "stave-ui-x11"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1134,7 +1158,7 @@ dependencies = [
 [[package]]
 name = "stave-vst3"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1147,12 +1171,12 @@ dependencies = [
 [[package]]
 name = "stave-vst3-sys"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 
 [[package]]
 name = "stave-wav"
 version = "0.5.0"
-source = "git+https://github.com/stave-dsp/stave?rev=e1a2b0a4bcbe23cc5cedbd05e172397734134a8e#e1a2b0a4bcbe23cc5cedbd05e172397734134a8e"
+source = "git+https://github.com/stave-dsp/stave?rev=d8311b34ac1948ff64c56275f6051d3548403bf6#d8311b34ac1948ff64c56275f6051d3548403bf6"
 
 [[package]]
 name = "stave-worldline-vst3"

@@ -2,84 +2,15 @@
 //! one back, without a lock or an allocation on the audio thread, and
 //! crossfading between them.
 //!
-//! [`Exchange`] is two one-slot mailboxes of boxed payloads: `incoming`
-//! (loader → audio) and `retired` (audio → loader). The loader builds a
-//! payload whole (allocating), [`offer`](Exchange::offer)s it, and drops
-//! whatever the audio thread retired. The audio thread only swaps
-//! pointers.
+//! [`Exchange`] (the workspace's `exchange` crate) is two one-slot
+//! mailboxes of boxed payloads: the loader offers, the audio thread takes
+//! and retires, the loader drops what was retired.
 //!
 //! [`Fader`] is the audio thread's side: the sounding payload, the
 //! incoming one during a crossfade (both run, raised-cosine gains), and
 //! a displaced one waiting for the `retired` mailbox to be free.
 
-use std::ptr;
-use std::sync::atomic::{AtomicPtr, Ordering};
-
-/// Two one-slot mailboxes of `Box<T>`.
-pub struct Exchange<T> {
-    incoming: AtomicPtr<T>,
-    retired: AtomicPtr<T>,
-}
-
-// SAFETY-relevant contract: a pointer in either slot came from
-// `Box::into_raw` and is owned by the slot until one side swaps it out;
-// exactly one side ever holds it after the swap.
-impl<T> Default for Exchange<T> {
-    fn default() -> Self {
-        Self { incoming: AtomicPtr::new(ptr::null_mut()), retired: AtomicPtr::new(ptr::null_mut()) }
-    }
-}
-
-impl<T> Exchange<T> {
-    /// Loader: offer `next`, replacing (and returning, to drop here) an
-    /// offer the audio thread has not taken yet.
-    pub fn offer(&self, next: Box<T>) -> Option<Box<T>> {
-        let old = self.incoming.swap(Box::into_raw(next), Ordering::AcqRel);
-        // SAFETY: a non-null slot pointer came from `Box::into_raw` and the
-        // swap made this side its only owner.
-        (!old.is_null()).then(|| unsafe { Box::from_raw(old) })
-    }
-
-    /// Audio thread: take the offer, if any. No allocation.
-    pub fn take(&self) -> Option<Box<T>> {
-        let p = self.incoming.swap(ptr::null_mut(), Ordering::AcqRel);
-        // SAFETY: as in `offer`: the swap transferred sole ownership.
-        (!p.is_null()).then(|| unsafe { Box::from_raw(p) })
-    }
-
-    /// Audio thread: hand `old` back for the loader to drop; `Err(old)`
-    /// while the mailbox still holds the previous one (try next block).
-    pub fn retire(&self, old: Box<T>) -> Result<(), Box<T>> {
-        let p = Box::into_raw(old);
-        match self.retired.compare_exchange(ptr::null_mut(), p, Ordering::AcqRel, Ordering::Acquire) {
-            Ok(_) => Ok(()),
-            // SAFETY: `p` was never published (the exchange failed), so this
-            // side still owns it.
-            Err(_) => Err(unsafe { Box::from_raw(p) }),
-        }
-    }
-
-    /// Loader: take what the audio thread retired (to drop off the audio
-    /// thread).
-    pub fn collect(&self) -> Option<Box<T>> {
-        let p = self.retired.swap(ptr::null_mut(), Ordering::AcqRel);
-        // SAFETY: as in `offer`.
-        (!p.is_null()).then(|| unsafe { Box::from_raw(p) })
-    }
-}
-
-impl<T> Drop for Exchange<T> {
-    fn drop(&mut self) {
-        drop(self.take());
-        drop(self.collect());
-    }
-}
-
-// SAFETY: the slots move `Box<T>` between threads; that is sound when `T`
-// may be sent, and the atomics make the hand-over itself race-free.
-unsafe impl<T: Send> Send for Exchange<T> {}
-// SAFETY: every method takes `&self` and touches only the atomics.
-unsafe impl<T: Send> Sync for Exchange<T> {}
+pub use exchange::Exchange;
 
 /// `at` one `step` toward `target`, landing on it exactly.
 #[inline]

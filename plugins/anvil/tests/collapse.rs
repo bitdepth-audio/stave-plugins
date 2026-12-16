@@ -48,9 +48,11 @@ struct Render {
     onsets: f64,
 }
 
+/// The head alone (CAB off): COLLAPSE's laws are the head's loops.
 fn render(settings: &[(&str, f64)], input: &[f32]) -> Render {
     let mut harness = settings
         .iter()
+        .chain(&[("cab", 0.0)])
         .fold(
             PluginHarness::<Anvil>::builder().sample_rate(SAMPLE_RATE).block_size(BLOCK_SIZE),
             |builder, (name, value)| builder.set(name, *value),

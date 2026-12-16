@@ -16,10 +16,13 @@ const BLOCK_SIZE: usize = 256;
 const SAMPLE_COUNT: usize = 96_256;
 
 /// `input` through a fresh `P` with `parameter_values` set before it is
-/// prepared; the left output.
+/// prepared; the left output. Anvil runs with CAB off: the rig is the
+/// head into Tolex's cabinet.
 fn process_through_plugin<P: Plugin>(parameter_values: &[(&str, f64)], input: &[f32]) -> Vec<f32> {
+    let head_alone: &[(&str, f64)] = if P::INFO.id == Anvil::INFO.id { &[("cab", 0.0)] } else { &[] };
     let mut harness = parameter_values
         .iter()
+        .chain(head_alone)
         .fold(
             PluginHarness::<P>::builder().sample_rate(SAMPLE_RATE).block_size(BLOCK_SIZE),
             |builder, (parameter_name, parameter_value)| builder.set(parameter_name, *parameter_value),

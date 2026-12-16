@@ -11,7 +11,10 @@
 //! ```
 //! Path per lane: (DROP on) the drop-tune pedal → input high-pass → difference-tone generation → parallel
 //! amplifier → high-band limiting → passive tone stack → output conditioner,
-//! then (COLLAPSE on) the loops are added before the output level.
+//! then (COLLAPSE on) the loops are added before the output level, and
+//! (CAB on) the whole goes through the cabinet (cab.rs). The cab is
+//! linear, so it runs on the output after the level: off, the output is
+//! the head's, bit for bit.
 //! Reusable mechanisms live in stave-dsp; this topology stays concrete because
 //! it is Anvil's product design.
 
@@ -40,6 +43,7 @@ use crate::controls::{
     resolve_engine_settings, AmplifierSettings, AnvilDesign, InputSettings, LastAppliedSettings,
     OutputSettings, Panel, PanelControlValues, ToneSettings,
 };
+use cab::{CabStage, Loader};
 use crate::params::AnvilParameters;
 
 #[derive(Clone)]
@@ -87,6 +91,9 @@ pub struct AnvilTaps {
     pub collapse_voices: Tap,
     /// Picks COLLAPSE has recognised since `prepare`.
     pub collapse_onsets: Tap,
+    /// Counts the cab loader's changes (a response built, a file that
+    /// failed), so the CAB page repaints.
+    pub cab: Tap,
 }
 
 /// The plugin: the panel, its glides, and the amplifier they drive.
@@ -108,6 +115,11 @@ pub struct Anvil {
     /// [`Amplifier`] too (its frames are never cloned on reset).
     drop_tuners: DropPedals,
     drop_blend: Smoother,
+    /// CAB: the cabinet after everything, and its glides.
+    cab: CabStage,
+    cab_mix: Smoother,
+    cab_low_cut: Smoother,
+    cab_high_cut: Smoother,
     /// What the amplifier costs a block (`amp_ns_per_sample`,
     /// `amp_load`). Input conditioning, difference tones, the parallel
     /// amplifier, the band limiter, tone stack and output conditioner
@@ -115,6 +127,8 @@ pub struct Anvil {
     /// stage feeds the next, and the amplifier's output feeds back), so
     /// the loop is the one stage the perf check can name.
     cost: CostTaps,
+    /// Last: stopped and joined after everything it feeds.
+    _cab_loader: Loader,
 }
 
 /// The panel re-resolves into the amplifier this often while it moves:
@@ -328,12 +342,14 @@ impl Plugin for Anvil {
     /// machine room.
     const CPU_BUDGET: Budget = Budget::per_channel(4_700.0);
     /// 1: the tone stack's bass/mid/treble moved from dB to knob
-    /// positions (0–10).
-    const STATE_VERSION: u32 = 1;
+    /// positions (0–10). 2: the cab; a session from before it loads with
+    /// CAB off (see `load`).
+    const STATE_VERSION: u32 = 2;
     type Params = AnvilParameters;
 
     fn new(parameters: &Arc<AnvilParameters>, telemetry: &Telemetry) -> Self {
         let taps = AnvilTaps::new(telemetry);
+        let cab_changes = Tap::register(telemetry, AnvilTaps::CAB);
         // The render self-identifies: `build` = compile timestamp.
         taps.build
             .set(env!("STAVE_BUILD_STAMP").parse::<f64>().unwrap_or(0.0));
@@ -372,8 +388,16 @@ impl Plugin for Anvil {
             collapse_mix: Smoother::new(&parameters.collapse_mix),
             drop_tuners: DropPedals::new(),
             drop_blend: Smoother::new(&parameters.drop_blend),
+            cab: CabStage::default(),
+            cab_mix: Smoother::new(&parameters.cab_mix),
+            cab_low_cut: Smoother::new(&parameters.cab_low_cut),
+            cab_high_cut: Smoother::new(&parameters.cab_high_cut),
             parameters: parameters.clone(),
             cost: CostTaps::new(telemetry, cost_tap_ids!("amp")),
+            _cab_loader: {
+                let weak = Arc::downgrade(parameters);
+                Loader::spawn(&parameters.cab_library, cab_changes, move || weak.upgrade().map(|p| p.cab_ir.value().0))
+            },
         }
     }
 
@@ -386,6 +410,15 @@ impl Plugin for Anvil {
         self.drop_tuners.prepare(environment.sample_rate);
         self.panel.prepare(environment);
         self.cost.prepare(environment.sample_rate);
+        self.cab_mix.prepare(environment);
+        self.cab_low_cut.prepare(environment);
+        self.cab_high_cut.prepare(environment);
+        self.cab.prepare(
+            environment.sample_rate,
+            &self.parameters.cab_library,
+            self.parameters.cab_ir.value().0,
+            self.parameters.cab_on.value(),
+        );
         self.amplifier.prepare(
             environment.sample_rate,
             PanelControlValues::read(&self.parameters),
@@ -410,9 +443,14 @@ impl Plugin for Anvil {
         self.drop_blend
             .snap(AnyParam::value(&self.parameters.drop_blend));
         self.drop_tuners.reset();
+        self.cab_mix.snap(AnyParam::value(&self.parameters.cab_mix));
+        self.cab_low_cut.snap(AnyParam::value(&self.parameters.cab_low_cut));
+        self.cab_high_cut.snap(AnyParam::value(&self.parameters.cab_high_cut));
+        self.cab.reset(&self.parameters.cab_library);
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
+        self.cab.poll(&self.parameters.cab_library, self.parameters.cab_ir.value().0);
         let parameters = &self.parameters;
         let mut panel = self.panel.ramp(block, parameters);
         let mut input_level_values = self.input_level.ramp(block, &parameters.input_level);
@@ -430,6 +468,11 @@ impl Plugin for Anvil {
             None
         };
         let drop_tuners = &mut self.drop_tuners;
+        let cab_on = parameters.cab_on.value();
+        let mut cab_mix_values = self.cab_mix.ramp(block, &parameters.cab_mix);
+        let mut cab_low_cut_values = self.cab_low_cut.ramp(block, &parameters.cab_low_cut);
+        let mut cab_high_cut_values = self.cab_high_cut.ramp(block, &parameters.cab_high_cut);
+        let cab = &mut self.cab;
         let frames = block.frames();
         let audio_lanes = block.lanes::<2>();
         let active_channel_count = audio_lanes.active().min(2);
@@ -455,9 +498,16 @@ impl Plugin for Anvil {
                 drop_blend,
             );
             let lane_outputs = amplifier.process_frame(head_inputs, active_channel_count);
+            let (cab_mix, cab_low_cut, cab_high_cut) =
+                (cab_mix_values.next(), cab_low_cut_values.next(), cab_high_cut_values.next());
+            let mut outputs = [0.0f32; 2];
             if !collapse.is_engaged(collapse_enabled) {
                 for channel_index in 0..active_channel_count {
-                    audio_frame.write(channel_index, lane_outputs[channel_index] * final_output_gain);
+                    outputs[channel_index] = lane_outputs[channel_index] * final_output_gain;
+                }
+                let outputs = cab.process_frame(outputs, active_channel_count, cab_on, cab_mix, cab_low_cut, cab_high_cut);
+                for channel_index in 0..active_channel_count {
+                    audio_frame.write(channel_index, outputs[channel_index]);
                 }
                 return;
             }
@@ -480,16 +530,21 @@ impl Plugin for Anvil {
             let loop_gain = collapse_mix * output_gain;
             let loops = if active_channel_count == 2 { [left, right] } else { [0.5 * (left + right); 2] };
             for channel_index in 0..active_channel_count {
-                audio_frame.write(
-                    channel_index,
-                    lane_outputs[channel_index] * final_output_gain + loops[channel_index] * loop_gain,
-                );
+                outputs[channel_index] =
+                    lane_outputs[channel_index] * final_output_gain + loops[channel_index] * loop_gain;
+            }
+            let outputs = cab.process_frame(outputs, active_channel_count, cab_on, cab_mix, cab_low_cut, cab_high_cut);
+            for channel_index in 0..active_channel_count {
+                audio_frame.write(channel_index, outputs[channel_index]);
             }
         }));
         drop(panel);
         drop(output_level_values);
         drop(collapse_mix_values);
         drop(drop_blend_values);
+        drop(cab_mix_values);
+        drop(cab_low_cut_values);
+        drop(cab_high_cut_values);
         self.taps.collapse_voices.set(self.collapse.active_voice_count() as f64);
         self.taps.collapse_onsets.set(self.collapse.onset_count() as f64);
         let measurements = self.amplifier.lanes[0]
@@ -530,7 +585,8 @@ impl Plugin for Anvil {
         if self.parameters.collapse.value() {
             Tail::Infinite
         } else {
-            Tail::Samples(self.latency() + (0.5 * self.amplifier.sample_rate) as u32)
+            let cab = if self.parameters.cab_on.value() { self.cab.tail() } else { 0 };
+            Tail::Samples(self.latency() + (0.5 * self.amplifier.sample_rate) as u32 + cab)
         }
     }
 
@@ -540,6 +596,25 @@ impl Plugin for Anvil {
 
     fn presets(parameters: &AnvilParameters) -> Vec<Preset> {
         crate::presets::build_presets(parameters)
+    }
+
+    /// The user's cab response itself (cab/library.rs), so a session
+    /// reopens with it even where the file is gone.
+    fn save(&self) -> Vec<u8> {
+        self.parameters.cab_library.encode_state()
+    }
+
+    /// The session's cab response; and a session saved before the cab
+    /// existed was feeding a cab of its own, so CAB loads off for it.
+    fn load(&mut self, bytes: &[u8], version: u32) {
+        if version < 2 {
+            self.parameters.cab_on.restore(0.0);
+        }
+        let library = &self.parameters.cab_library;
+        match cab::CabLibrary::decode_state(bytes) {
+            Ok(user) => library.set_user(user),
+            Err(e) => library.set_error(e),
+        }
     }
 
     fn migrations() -> Migrations {
@@ -628,10 +703,10 @@ mod performance_tests {
     }
 }
 
-/// COLLAPSE OFF IS THE HEAD: the plugin's output, bit for bit, is the
-/// amplifier alone (`process_lane_sample` × the output gain, exactly
-/// as before COLLAPSE existed) — at defaults and at a far setting with
-/// COLLAPSE's own knobs moved.
+/// COLLAPSE OFF IS THE HEAD: with the cab off, the plugin's output, bit
+/// for bit, is the amplifier alone (`process_lane_sample` × the output
+/// gain, exactly as before COLLAPSE and the cab existed) — at defaults
+/// and at a far setting with COLLAPSE's own knobs moved.
 #[cfg(test)]
 mod collapse_off_tests {
     use super::*;
@@ -641,6 +716,7 @@ mod collapse_off_tests {
         const BLOCK: usize = 256;
         let mut harness = settings
             .iter()
+            .chain(&[("cab", 0.0)])
             .fold(PluginHarness::<Anvil>::builder().block_size(BLOCK), |builder, (name, value)| {
                 builder.set(name, *value)
             })

@@ -1,0 +1,17 @@
+[package]
+name = "cab"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The amp heads' CAB section: a cabinet impulse response (three factory cabinets or the user's file) after the head, its loader, session state and face parts. Anvil and Halo."
+publish = false
+
+[dependencies]
+stave.workspace = true
+stave-wav.workspace = true
+exchange.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,15 @@
+[package]
+name = "rig-face"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "The amp heads' shared face chrome: the flat top bar (rings, view tabs, presets, power), the stage, and the die-cast pedal enclosure. Anvil and Halo."
+publish = false
+
+[dependencies]
+stave.workspace = true
+
+[lints]
+workspace = true

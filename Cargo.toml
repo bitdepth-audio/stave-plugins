@@ -35,6 +35,9 @@ members = [
     "plugins/alnico",
     "tools/moduleinfo",
     "crates/tape-delay-core",
+    "crates/exchange",
+    "crates/cab",
+    "crates/rig-face",
     "plugins/strata",
     "plugins/fracture",
 ]
@@ -66,11 +69,15 @@ needless_range_loop = "allow"
 # sibling checkout at ../stave instead, see scripts/link-framework.sh.
 libc = "0.2"
 tape-delay-core = { path = "crates/tape-delay-core" }
-stave = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
-stave-dsp = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
-stave-host = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
-stave-measure = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
-stave-test = { git = "https://github.com/stave-dsp/stave", rev = "e1a2b0a4bcbe23cc5cedbd05e172397734134a8e" }
+exchange = { path = "crates/exchange" }
+cab = { path = "crates/cab" }
+rig-face = { path = "crates/rig-face" }
+stave = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
+stave-dsp = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
+stave-host = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
+stave-measure = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
+stave-test = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
+stave-wav = { git = "https://github.com/stave-dsp/stave", rev = "d8311b34ac1948ff64c56275f6051d3548403bf6" }
 thiserror = "2"
 
 [profile.release]
