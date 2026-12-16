@@ -3,11 +3,11 @@
 //! every response equally loud, and the curve the face draws.
 //!
 //! Loudness: the gain that brings the response's power gain, weighted
-//! by what Anvil feeds it (the head's long-term spectrum, [`HEAD_DB`])
+//! by what the head feeds it (its long-term spectrum, a [`HeadSpectrum`])
 //! and by how loudness is measured (ITU-R BS.1770's K-weighting, the
 //! LUFS curve), to 0 dB. A unit impulse measures exactly 0 dB, so
 //! switching responses, or the cab on and off, moves the loudness of
-//! Anvil's own output by the response's tone alone.
+//! the head's own output by the response's tone alone.
 
 use std::path::Path;
 
@@ -130,9 +130,9 @@ impl Impulse {
 
     /// The gain that makes this response as loud as a unit impulse (see
     /// the module doc): three points a third-octave band.
-    pub fn loudness_gain(&self) -> f32 {
+    pub fn loudness_gain(&self, head: &HeadSpectrum) -> f32 {
         let (mut weighted, mut weights) = (0.0f64, 0.0f64);
-        for (band, head_db) in HEAD_DB.iter().enumerate() {
+        for (band, head_db) in head.iter().enumerate() {
             for k in [-1.0, 0.0, 1.0] {
                 let hz = 40.0 * 2f64.powf((band as f64 + k / 3.0) / 3.0);
                 // Each point stands for a ninth of an octave: its share
@@ -174,15 +174,14 @@ impl Impulse {
     }
 }
 
-/// What Anvil feeds the cab: the head's long-term power per third-octave
-/// band from 40 Hz to 10 kHz, dB re the loudest (defaults, CAB off, a
-/// drop-B chug riff from Alnico, smoothed over three bands). A low-tuned
-/// metal guitar's energy is in its fundamentals, so this is where a
-/// cabinet's low end decides how loud it sounds.
-pub const HEAD_DB: [f64; 25] = [
-    -9.4, -0.3, 0.0, -0.1, -3.1, -3.6, -2.5, -4.7, -3.9, -3.4, -3.9, -4.9, -9.6, -11.2, -9.9, -7.8, -5.6, -4.5, -4.5, -5.4,
-    -7.1, -9.2, -12.2, -15.3, -18.9,
-];
+/// What a head feeds its cab: its long-term power per third-octave band
+/// from 40 Hz to 10 kHz, dB re the loudest band. Each head measures its
+/// own (its defaults, CAB off, a riff from Alnico, smoothed over three
+/// bands); the loudness matching weights a response by it.
+pub type HeadSpectrum = [f64; 25];
+
+/// Equal power in every band: pink, for a head with no measurement.
+pub const PINK: HeadSpectrum = [0.0; 25];
 
 /// ITU-R BS.1770's K-weighting (its high shelf and its high-pass), as an
 /// amplitude gain, analog prototypes of its two biquads.
@@ -235,7 +234,7 @@ mod tests {
     #[test]
     fn a_unit_impulse_is_already_at_reference_loudness_and_flat() {
         let ir = Impulse::conditioned("unit", vec![1.0], 48_000.0).unwrap();
-        assert!((ir.loudness_gain() - 1.0).abs() < 1e-6);
+        assert!((ir.loudness_gain(&PINK) - 1.0).abs() < 1e-6);
         assert!(ir.curve(1.0).iter().all(|db| db.abs() < 1e-4));
     }
 
@@ -243,7 +242,7 @@ mod tests {
     fn loudness_matching_cancels_a_level_difference() {
         let quiet = Impulse::conditioned("q", vec![0.1, 0.05, 0.02], 48_000.0).unwrap();
         let loud = Impulse::conditioned("l", vec![0.8, 0.4, 0.16], 48_000.0).unwrap();
-        let (gq, gl) = (quiet.loudness_gain(), loud.loudness_gain());
+        let (gq, gl) = (quiet.loudness_gain(&PINK), loud.loudness_gain(&PINK));
         assert!((gq * 0.1 - gl * 0.8).abs() < 1e-5, "{gq} {gl}");
     }
 

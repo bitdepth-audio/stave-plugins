@@ -204,7 +204,7 @@ impl Default for AnvilParameters {
                 .unit(Unit::Percent)
                 .group("Cab")
                 .smooth(Smooth::ms(20.0)),
-            cab_library: Arc::new(CabLibrary::new(&crate::cab::CABINETS)),
+            cab_library: Arc::new(CabLibrary::new(&crate::cab::CABINETS, &crate::cab::HEAD)),
         }
     }
 }

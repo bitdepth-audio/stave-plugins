@@ -794,8 +794,11 @@ dependencies = [
 name = "stave-halo-vst3"
 version = "0.0.1"
 dependencies = [
+ "cab",
+ "rig-face",
  "stave",
  "stave-test",
+ "stave-wav",
 ]
 
 [[package]]

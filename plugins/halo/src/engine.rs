@@ -1,4 +1,8 @@
-//! Halo's product-specific clean amplifier composition.
+//! Halo's product-specific clean amplifier composition, and the rig
+//! around it: INPUT, the pedals (STILL, DRIFT; pedals.rs), the head, the
+//! output level, then the cab (the shared `cab` crate). The cab is linear
+//! and runs on the output: off (and the pedals off), the output is the
+//! head's, bit for bit.
 
 use stave::prelude::*;
 
@@ -22,7 +26,10 @@ use crate::controls::{
     resolve_engine_settings, DynamicSettings, HaloDesign, InputSettings, LastAppliedSettings,
     Panel, PanelControlValues, PreampSettings, ToneSettings,
 };
+use cab::{CabStage, Loader};
+
 use crate::params::{HaloParameters, DEFAULT_PREAMP_GAIN_DECIBELS};
+use crate::pedals::{Drift, Still};
 use crate::{editor, presets};
 
 #[derive(Clone)]
@@ -92,6 +99,8 @@ pub struct HaloTaps {
     pub low_reservoir: Tap,
     pub mid_reservoir: Tap,
     pub high_reservoir: Tap,
+    /// Counts the cab loader's changes, so the CAB page repaints.
+    pub cab: Tap,
 }
 
 pub struct Halo {
@@ -104,12 +113,28 @@ pub struct Halo {
     panel: Panel,
     preamp_gain: Smoother,
     output_level: Smoother,
+    input_level: Smoother,
+    /// The pedals in front of the head, and their glides.
+    still: Still,
+    still_peak: Smoother,
+    still_level: Smoother,
+    drift: Drift,
+    drift_rate: Smoother,
+    drift_depth: Smoother,
+    drift_mix: Smoother,
+    /// The cab after the head, and its glides.
+    cab: CabStage,
+    cab_mix: Smoother,
+    cab_low_cut: Smoother,
+    cab_high_cut: Smoother,
     /// What the amplifier costs a block (`amp_ns_per_sample`,
     /// `amp_load`). Input conditioning, preamp, tone stack, power
     /// amplifier, transformer and output conditioner run one after
     /// another inside a single per-sample loop, so the loop is the one
     /// stage the perf check can name.
     cost: CostTaps,
+    /// Last: stopped and joined after everything it feeds.
+    _cab_loader: Loader,
 }
 
 /// The panel re-resolves into the amplifier this often while it moves:
@@ -218,10 +243,14 @@ impl Plugin for Halo {
     /// a channel on the x86_64 build host; twice that leaves a slower
     /// machine room.
     const CPU_BUDGET: Budget = Budget::per_channel(2_700.0);
+    /// 1: the pedals and the cab; a session from before them loads with
+    /// CAB off (see `load`).
+    const STATE_VERSION: u32 = 1;
     type Params = HaloParameters;
 
     fn new(parameters: &Arc<HaloParameters>, telemetry: &Telemetry) -> Self {
         let taps = HaloTaps::new(telemetry);
+        let cab_changes = Tap::register(telemetry, HaloTaps::CAB);
         taps.build
             .set(env!("STAVE_BUILD_STAMP").parse::<f64>().unwrap_or(0.0));
         taps.transient.set(0.0);
@@ -245,15 +274,47 @@ impl Plugin for Halo {
             panel: Panel::new(parameters),
             preamp_gain: Smoother::new(&parameters.preamp_gain),
             output_level: Smoother::new(&parameters.output_level),
+            input_level: Smoother::new(&parameters.input_level),
+            still: Still::new(),
+            still_peak: Smoother::new(&parameters.still_peak),
+            still_level: Smoother::new(&parameters.still_level),
+            drift: Drift::new(),
+            drift_rate: Smoother::new(&parameters.drift_rate),
+            drift_depth: Smoother::new(&parameters.drift_depth),
+            drift_mix: Smoother::new(&parameters.drift_mix),
+            cab: CabStage::default(),
+            cab_mix: Smoother::new(&parameters.cab_mix),
+            cab_low_cut: Smoother::new(&parameters.cab_low_cut),
+            cab_high_cut: Smoother::new(&parameters.cab_high_cut),
             parameters: parameters.clone(),
             taps,
             cost: CostTaps::new(telemetry, cost_tap_ids!("amp")),
+            _cab_loader: {
+                let weak = Arc::downgrade(parameters);
+                Loader::spawn(&parameters.cab_library, cab_changes, move || weak.upgrade().map(|p| p.cab_ir.value().0))
+            },
         }
     }
 
     fn prepare(&mut self, env: &Environment) {
         self.preamp_gain.prepare(env);
         self.output_level.prepare(env);
+        for smoother in [
+            &mut self.input_level,
+            &mut self.still_peak,
+            &mut self.still_level,
+            &mut self.drift_rate,
+            &mut self.drift_depth,
+            &mut self.drift_mix,
+            &mut self.cab_mix,
+            &mut self.cab_low_cut,
+            &mut self.cab_high_cut,
+        ] {
+            smoother.prepare(env);
+        }
+        self.still.prepare(env.sample_rate);
+        self.drift.prepare(env.sample_rate);
+        self.cab.prepare(env.sample_rate, &self.parameters.cab_library, self.parameters.cab_ir.value().0, self.parameters.cab_on.value());
         self.panel.prepare(env);
         self.cost.prepare(env.sample_rate);
         self.amplifier
@@ -266,14 +327,64 @@ impl Plugin for Halo {
     /// panel as it is now.
     fn reset(&mut self) {
         self.amplifier.clone_from(&self.settled);
+        let p = &self.parameters;
+        for (smoother, param) in [
+            (&mut self.input_level, &p.input_level),
+            (&mut self.still_peak, &p.still_peak),
+            (&mut self.still_level, &p.still_level),
+            (&mut self.drift_rate, &p.drift_rate),
+            (&mut self.drift_depth, &p.drift_depth),
+            (&mut self.drift_mix, &p.drift_mix),
+            (&mut self.cab_mix, &p.cab_mix),
+            (&mut self.cab_low_cut, &p.cab_low_cut),
+            (&mut self.cab_high_cut, &p.cab_high_cut),
+        ] {
+            smoother.snap(AnyParam::value(param));
+        }
+        self.still.reset();
+        self.drift.reset();
+        self.cab.reset(&p.cab_library);
     }
 
+    /// The head's half second, the chorus line and the cab's response.
     fn tail(&self) -> Tail {
-        Tail::Samples((0.5 * self.amplifier.sample_rate) as u32)
+        let cab = if self.parameters.cab_on.value() { self.cab.tail() } else { 0 };
+        Tail::Samples((0.5 * self.amplifier.sample_rate) as u32 + cab)
+    }
+
+    /// The user's cab response itself (crates/cab), so a session reopens
+    /// with it even where the file is gone.
+    fn save(&self) -> Vec<u8> {
+        self.parameters.cab_library.encode_state()
+    }
+
+    /// The session's cab response; a session from before the cab was
+    /// feeding a cab of its own, so CAB loads off for it.
+    fn load(&mut self, bytes: &[u8], version: u32) {
+        if version < 1 {
+            self.parameters.cab_on.restore(0.0);
+        }
+        let library = &self.parameters.cab_library;
+        match cab::CabLibrary::decode_state(bytes) {
+            Ok(user) => library.set_user(user),
+            Err(e) => library.set_error(e),
+        }
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
+        self.cab.poll(&self.parameters.cab_library, self.parameters.cab_ir.value().0);
         let parameters = &self.parameters;
+        let (still_on, drift_on, cab_on) = (parameters.still_on.value(), parameters.drift_on.value(), parameters.cab_on.value());
+        let mut input_level = self.input_level.ramp(block, &parameters.input_level);
+        let mut still_peak = self.still_peak.ramp(block, &parameters.still_peak);
+        let mut still_level = self.still_level.ramp(block, &parameters.still_level);
+        let mut drift_rate = self.drift_rate.ramp(block, &parameters.drift_rate);
+        let mut drift_depth = self.drift_depth.ramp(block, &parameters.drift_depth);
+        let mut drift_mix = self.drift_mix.ramp(block, &parameters.drift_mix);
+        let mut cab_mix = self.cab_mix.ramp(block, &parameters.cab_mix);
+        let mut cab_low_cut = self.cab_low_cut.ramp(block, &parameters.cab_low_cut);
+        let mut cab_high_cut = self.cab_high_cut.ramp(block, &parameters.cab_high_cut);
+        let (still, drift, cab) = (&mut self.still, &mut self.drift, &mut self.cab);
         let mut panel = self.panel.ramp(block, parameters);
         let mut preamp_gain = self.preamp_gain.ramp(block, &parameters.preamp_gain);
         let mut output_level = self.output_level.ramp(block, &parameters.output_level);
@@ -288,13 +399,34 @@ impl Plugin for Halo {
             }
             let preamp_gain_decibels = preamp_gain.next();
             let output_gain = amplifier.makeup_gain * db_to_amp(output_level.next());
+            let input_gain = db_to_amp(input_level.next());
+            let (peak, makeup) = (still_peak.next(), db_to_amp(still_level.next()));
+            let (rate, depth, mix) = (drift_rate.next(), drift_depth.next(), drift_mix.next());
+            let mut guitar = [0.0f32; 2];
             for channel_index in 0..active_channel_count {
-                let output = amplifier.lanes[channel_index]
-                    .process_sample(frame.input(channel_index), preamp_gain_decibels)
+                guitar[channel_index] = frame.input(channel_index) * input_gain;
+            }
+            if still_on {
+                let drive = Still::drive(peak);
+                for (lane, x) in guitar.iter_mut().enumerate().take(active_channel_count) {
+                    *x = still.process_sample(lane, *x, drive, makeup);
+                }
+            }
+            if drift_on {
+                guitar = drift.process_frame(guitar, active_channel_count, rate, depth, mix);
+            }
+            let mut outputs = [0.0f32; 2];
+            for channel_index in 0..active_channel_count {
+                outputs[channel_index] = amplifier.lanes[channel_index]
+                    .process_sample(guitar[channel_index], preamp_gain_decibels)
                     * output_gain;
-                frame.write(channel_index, output);
+            }
+            let outputs = cab.process_frame(outputs, active_channel_count, cab_on, cab_mix.next(), cab_low_cut.next(), cab_high_cut.next());
+            for channel_index in 0..active_channel_count {
+                frame.write(channel_index, outputs[channel_index]);
             }
         }));
+        drop((input_level, still_peak, still_level, drift_rate, drift_depth, drift_mix, cab_mix, cab_low_cut, cab_high_cut));
 
         let measurements = self.amplifier.lanes[0].clean_power_amplifier.measurements();
         self.taps

@@ -5,7 +5,18 @@
 //! voiced for a tight, downtuned head — see that script). 48 kHz mono,
 //! 200 ms, embedded in the binary.
 
+use cab::impulse::HeadSpectrum;
 use cab::Cabinet;
+
+/// What Anvil feeds its cab: the head's long-term power per third-octave
+/// band, 40 Hz to 10 kHz (defaults, CAB off, a drop-B chug riff from
+/// Alnico, smoothed over three bands). A low-tuned metal guitar's energy
+/// is in its fundamentals, so this is where a cabinet's low end decides
+/// how loud it sounds.
+pub static HEAD: HeadSpectrum = [
+    -9.4, -0.3, 0.0, -0.1, -3.1, -3.6, -2.5, -4.7, -3.9, -3.4, -3.9, -4.9, -9.6, -11.2, -9.9, -7.8, -5.6, -4.5, -4.5, -5.4,
+    -7.1, -9.2, -12.2, -15.3, -18.9,
+];
 
 /// In selector order (the `ir` parameter's first steps).
 pub static CABINETS: [Cabinet; cab::FACTORY] = [
@@ -49,7 +60,7 @@ mod tests {
             .iter()
             .map(|c| {
                 let ir = c.impulse();
-                ir.curve(ir.loudness_gain())
+                ir.curve(ir.loudness_gain(&HEAD))
             })
             .collect();
         let tilt = |c: &[f32]| band(c, 1_500.0, 4_000.0) - band(c, 150.0, 500.0);
