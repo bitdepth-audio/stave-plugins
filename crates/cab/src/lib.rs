@@ -124,14 +124,14 @@ impl CabStage {
         self.pool = (0..=UNIT)
             .map(|i| {
                 let impulse = library.impulse_for(i);
-                [Some(CabLibrary::convolver(&impulse, rate)), Some(CabLibrary::convolver(&impulse, rate))]
+                [Some(library.convolver(&impulse, rate)), Some(library.convolver(&impulse, rate))]
             })
             .collect();
         let (present, serial, _) = library.user_state();
         self.user = present
             .then(|| library.user())
             .flatten()
-            .map(|u| (CabLibrary::convolver(&u.impulse, rate), serial));
+            .map(|u| (library.convolver(&u.impulse, rate), serial));
         self.user_latest = if self.user.is_some() { serial } else { 0 };
         // Anything in flight was built for the old rate: dropped here, and
         // the loader builds the user's response again at this one.
@@ -140,7 +140,7 @@ impl CabStage {
         self.retiring = None;
         self.stale = None;
         let first = self.wanted(library, step).unwrap_or(Source::Pool(UNIT));
-        let conv = self.take(first).unwrap_or_else(|| CabLibrary::convolver(&library.impulse_for(UNIT), rate));
+        let conv = self.take(first).unwrap_or_else(|| library.convolver(&library.impulse_for(UNIT), rate));
         self.convolver = Some(Crossfade::new(*conv, fade));
         self.current = Some(first);
         self.previous = None;

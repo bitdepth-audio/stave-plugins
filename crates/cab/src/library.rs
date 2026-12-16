@@ -16,7 +16,7 @@ use stave::dsp::primitives::spectral::Head;
 use stave::dsp::{Convolver, Stage};
 
 use super::cabinet::{Cabinet, FACTORY};
-use super::impulse::{self, Impulse};
+use super::impulse::{self, HeadSpectrum, Impulse};
 
 /// The convolver's first partition (run in direct form: zero latency).
 const BLOCK: usize = 64;
@@ -75,6 +75,8 @@ pub struct UserIr {
 pub struct CabLibrary {
     /// The head's factory cabinets, in selector order.
     cabinets: &'static [Cabinet; FACTORY],
+    /// What the head feeds the cab, for the loudness matching.
+    head: &'static HeadSpectrum,
     pub exchange: Exchange<Payload>,
     /// The rate the engine is prepared at (f32 bits; 0 before prepare).
     rate: AtomicU32,
@@ -100,10 +102,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl CabLibrary {
-    /// A library over the head's `cabinets`.
-    pub fn new(cabinets: &'static [Cabinet; FACTORY]) -> Self {
+    /// A library over the head's `cabinets`, loudness-matched for what
+    /// the head feeds them (`head`).
+    pub fn new(cabinets: &'static [Cabinet; FACTORY], head: &'static HeadSpectrum) -> Self {
         Self {
             cabinets,
+            head,
             exchange: Exchange::default(),
             rate: AtomicU32::new(0),
             rebuild: AtomicBool::new(false),
@@ -218,8 +222,8 @@ impl CabLibrary {
 
     /// `impulse`, loudness-matched, as a convolver prepared at `rate`
     /// (allocates: the loader's, or `prepare`'s).
-    pub fn convolver(impulse: &Impulse, rate: f32) -> Box<Convolver> {
-        let gain = impulse.loudness_gain();
+    pub fn convolver(&self, impulse: &Impulse, rate: f32) -> Box<Convolver> {
+        let gain = impulse.loudness_gain(self.head);
         let mut conv = Convolver::non_uniform(&impulse.response(gain), BLOCK, LARGEST, Head::Direct);
         conv.prepare(rate);
         Box::new(conv)
@@ -229,7 +233,7 @@ impl CabLibrary {
     /// record it as built.
     pub fn show(&self, want: Built) {
         let impulse = self.impulse_for(want.step as usize);
-        let curve = impulse.curve(impulse.loudness_gain());
+        let curve = impulse.curve(impulse.loudness_gain(self.head));
         {
             let mut status = lock(&self.status);
             status.name = impulse.name.clone();
@@ -333,7 +337,7 @@ mod tests {
             Cabinet::new("TWO", wav(&[0.8, -0.2, 0.1])),
             Cabinet::new("THREE", wav(&[0.5, 0.5])),
         ]));
-        CabLibrary::new(cabinets)
+        CabLibrary::new(cabinets, &impulse::PINK)
     }
 
     #[test]
@@ -363,7 +367,7 @@ mod tests {
         lib.set_user(Some(UserIr { impulse, path: None }));
         assert_ne!(lib.wanted(USER, 48_000.0), before);
         assert!(lib.user_state().0);
-        let conv = CabLibrary::convolver(&lib.impulse_for(USER as usize), 48_000.0);
+        let conv = lib.convolver(&lib.impulse_for(USER as usize), 48_000.0);
         assert_eq!(conv.latency(), 0);
         lib.show(lib.wanted(USER, 48_000.0));
         assert_eq!(lib.status().name, "x");

@@ -5,11 +5,18 @@
 //! spectral analysis exists only in the control plane, where independent power
 //! reservoirs prevent bass energy from automatically consuming the chime
 //! reservoir.
+//!
+//! Around the head, the rig: two pedals in front (pedals.rs: STILL, an
+//! opto compressor; DRIFT, a bucket-brigade chorus) and the CAB after it
+//! (cab.rs: three clean factory cabinets over the shared `cab` crate).
+//! The face (editor.rs) flips PEDALS, AMP and CAB under the shared top bar.
 
+mod cab;
 mod controls;
 mod editor;
 mod engine;
 mod params;
+mod pedals;
 mod presets;
 
 pub use engine::{Halo, HaloTaps};

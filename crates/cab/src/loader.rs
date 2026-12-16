@@ -86,7 +86,7 @@ fn run(step: &dyn Fn() -> Option<u32>, library: &CabLibrary, changes: &Tap) {
             if let Some(user) = library.user() {
                 let serial = library.user_state().1;
                 if offered != Some((serial, rate)) {
-                    let conv = CabLibrary::convolver(&user.impulse, rate);
+                    let conv = library.convolver(&user.impulse, rate);
                     drop(library.exchange.offer(Box::new(Payload { conv: Some(conv), rate, serial })));
                     offered = Some((serial, rate));
                     count += 1;

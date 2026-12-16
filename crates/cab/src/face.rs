@@ -18,6 +18,8 @@ const LIP: f64 = 5.0;
 const RADIUS: f64 = 6.0;
 /// A load that failed.
 const WARN: Color = Color::rgba(1.0, 0.45, 0.32, 1.0);
+/// LOAD's legend: light print on the dark key.
+const KEY_INK: Color = Color::rgba(0.92, 0.90, 0.86, 1.0);
 
 fn alpha(c: Color, a: f64) -> Color {
     Color::rgba(c.r, c.g, c.b, c.a * a)
@@ -93,9 +95,10 @@ impl Part for CabWindow {
         // LOAD: a flat key with a folder glyph.
         let b = Self::button(r);
         let hot = f.focus.hover || f.focus.active;
-        s.solid(rrect_path(b, RADIUS), Color::rgba(0.0, 0.0, 0.0, 0.42));
-        s.stroke(rrect_path(inset(b, 0.5), RADIUS), Stroke::round(if hot { th.palette.accent } else { Color::rgba(1.0, 1.0, 1.0, 0.14) }, 1.0));
-        let ink = if hot { th.palette.accent } else { th.palette.ink };
+        // A dark key like the window beside it, on any faceplate.
+        s.solid(rrect_path(b, RADIUS), th.palette.screen);
+        s.stroke(rrect_path(inset(b, 0.5), RADIUS), Stroke::round(if hot { th.palette.phosphor } else { Color::rgba(1.0, 1.0, 1.0, 0.16) }, 1.0));
+        let ink = if hot { th.palette.phosphor } else { KEY_INK };
         let (fx, fy) = (b.x + 14.0, b.y + b.h / 2.0);
         let folder = Path::new()
             .move_to(pt(fx - 6.0, fy - 4.0))

@@ -49,6 +49,30 @@ Measured against their groups (dB re 0.5-2 kHz, 1/6 octave; sub =
   bright median   -15.7    -8.6    2.7    -0.1     1.8    -16.1  -26.5
   SPARK 412       -21.0   -15.9   -0.6     0.5     1.1    -17.6  -33.3
 
+HALO
+----
+
+Three clean cabinets, fitted to the survey's open-back (PRNC 110, VLUX
+210, FTWN 212), alnico (YORK 212 M65 Cream, MTCH 212) and full (Sur 212,
+YORK 212 DV77) groups, then voiced for a high-headroom clean head: the
+top left open, the lows fuller than Anvil's but held under 50-60 Hz.
+
+* LUMEN 112  - open-back American 1x12: the hump at 84 Hz, a 2nd-order
+  wall at 58 Hz, the open-back scoop, sparkle at 4.4 kHz, a gentle
+  roll-off that keeps the air.
+* CORONA 212 - alnico 2x12: warmth at 230 Hz, the 1.4 kHz chime, a
+  smooth top rolling off from 5.2 kHz.
+* NIMBUS 212 - the fullest 2x12: the hump at 105 Hz, a 2.2/3.2 kHz
+  presence, the roll-off from 5.4 kHz.
+
+                    sub    body    mid   presence  fizz    air
+  open median     -7.2     1.9    -0.2     0.3    -8.6   -19.1
+  LUMEN 112       -9.1     1.7    -0.2     0.3    -8.1   -20.1
+  alnico median   -8.3     2.6    -0.2    -1.1   -14.6   -28.8
+  CORONA 212      -9.9     2.3    -0.3    -1.2   -13.3   -26.0
+  full median    -15.6     3.0    -0.4    -0.2   -15.2   -26.2
+  NIMBUS 212     -17.0     2.7    -0.7    -0.3   -14.5   -28.9
+
 Output: 48 kHz mono, 24-bit PCM, 200 ms (the last 30 ms faded), peak
 -1 dBFS (Anvil loudness-matches every IR when it loads it).
 """
@@ -226,9 +250,80 @@ SPARK = dict(  # fitted to the 'bright' group: rms error 0.5 dB
     seed=412_003,
 )
 
+# ---- HALO: clean cabinets (fitted to the open-back, alnico and full
+# 1x12/2x12 groups: PRNC 110, VLUX 210, FTWN 212 / YORK M65, MTCH 212 /
+# Sur 212, YORK DV77), voiced for a high-headroom clean head: the top
+# left open (the air and sparkle a clean amp keeps), the lows fuller
+# than Anvil's but still held under 50-60 Hz.
+
+LUMEN = dict(  # fitted to the 'open' group: rms error 0.6 dB
+    res=(84.0, 1.16),
+    tight=(58.0, 2),    # voiced: fit (47, 2); full, but no flab under the hump
+    peaks=[
+        (172.0, -2.9, 2.5),
+        (340.0, 1.6, 2.7),
+        (833.0, -1.8, 0.8),     # the open-back scoop
+        (1238.0, -3.1, 6.8),
+        (1722.0, -2.7, 5.7),
+        (2510.0, -1.9, 5.5),
+        (3474.0, -2.7, 7.7),
+        (4428.0, 4.4, 3.7),     # sparkle
+    ],
+    lowpass=(4405.0, 3.2),      # a gentle roll-off: the top stays open
+    floor=(-19.6, 7404.0),
+    back=(1.2, 0.05, 2500.0),
+    tail=(-30.0, 120.0),
+    seed=112_001,
+)
+
+CORONA = dict(  # fitted to the 'alnico' group: rms error 0.8 dB
+    res=(81.0, 0.83),
+    tight=(55.0, 2),    # voiced: fit (39, 2)
+    peaks=[
+        (161.0, -2.4, 4.2),
+        (230.0, 3.2, 2.3),      # warmth
+        (644.0, -6.1, 3.0),
+        (623.0, 6.6, 5.8),
+        (849.0, 2.8, 8.4),
+        (1359.0, 4.0, 9.5),     # the alnico chime
+        (1440.0, -7.9, 4.1),
+        (2074.0, -1.7, 8.4),
+        (2774.0, -5.1, 7.7),
+        (4370.0, -3.6, 2.8),
+    ],
+    lowpass=(5179.0, 9.6),
+    floor=(-18.0, 7000.0),      # voiced: fit (-20.1, 6158); more air
+    back=(1.5, 0.05, 2000.0),
+    tail=(-29.0, 140.0),
+    seed=212_001,
+)
+
+NIMBUS = dict(  # fitted to the 'full' group: rms error 1.2 dB
+    res=(105.0, 1.29),
+    tight=(60.0, 2),    # voiced: fit (47, 2)
+    peaks=[
+        (163.0, 1.8, 1.0),      # the fuller low end
+        (243.0, 1.9, 0.9),
+        (564.0, -7.7, 12.0),
+        (649.0, 5.4, 3.0),
+        (868.0, -2.7, 2.2),
+        (1150.0, 3.0, 12.0),
+        (1443.0, -3.2, 12.0),
+        (2225.0, 3.0, 3.5),
+        (3083.0, -5.3, 5.1),
+        (3204.0, 5.2, 12.0),
+    ],
+    lowpass=(5415.0, 11.4),
+    floor=(-17.0, 6000.0),
+    back=(1.7, 0.06, 1800.0),
+    tail=(-28.0, 150.0),
+    seed=212_002,
+)
+
 # Each set: (file stem, voicing, the survey group it is plotted against).
 SETS = {
     "anvil": [("forge_412", FORGE, "tight"), ("slag_412", SLAG, "dark"), ("spark_412", SPARK, "bright")],
+    "halo": [("lumen_112", LUMEN, "open"), ("corona_212", CORONA, "alnico"), ("nimbus_212", NIMBUS, "full")],
 }
 
 
