@@ -170,9 +170,9 @@ fn the_choosers_load_what_the_face_picked() {
 }
 
 /// A host loads any file it chooses — outside the captures folder too —
-/// with a chunk naming only that file; every knob keeps its value, a
-/// slot left out keeps its file, and the next save holds the whole
-/// state with the new path.
+/// with its current state and the extra state naming only that file;
+/// every knob keeps its value, a slot left out keeps its file, and the
+/// next save holds the whole state with the new path.
 #[test]
 fn a_host_chunk_loads_any_file_and_changes_nothing_else() {
     let dir = scratch("host");
@@ -184,19 +184,21 @@ fn a_host_chunk_loads_any_file_and_changes_nothing_else() {
 
     let mut h = PluginHarness::<Replica>::new(RATE, BLOCK);
     h.set("input", 4.5);
-    h.load(&stave_replica_vst3::host_chunk(Some(&Request::Path(model.clone())), None)).unwrap();
+    let current = h.save();
+    h.load(&stave_replica_vst3::host_chunk(&current, Some(&Request::Path(model.clone())), None)).unwrap();
     // Saved at once (before the loader wakes), the request is kept.
     let early = h.save();
     settle(&mut h, |p| p.sounding().0.is_some());
     let s = h.plugin().status();
     assert_eq!(s.model_path.as_deref(), Some(model.as_path()));
     assert_eq!(s.model.as_ref().map(|m| m.name.as_str()), Some("Fixture lstm16"), "the window names the file");
-    assert_eq!(h.value("input"), 4.5, "no PARAMS section: the knobs keep their values");
+    assert_eq!(h.value("input"), 4.5, "the chunk carries the knobs: they keep their values");
     assert_eq!(h.value("model file"), 0.0, "a file the chooser does not list leaves no stale step");
 
     // An IR-only chunk keeps the model.
     let model_serial = h.plugin().sounding().0;
-    h.load(&stave_replica_vst3::host_chunk(None, Some(&Request::Path(ir_path.clone())))).unwrap();
+    let current = h.save();
+    h.load(&stave_replica_vst3::host_chunk(&current, None, Some(&Request::Path(ir_path.clone())))).unwrap();
     settle(&mut h, |p| p.sounding().1.is_some());
     assert_eq!(h.plugin().sounding().0, model_serial, "the model stays as it was");
     assert_eq!(h.plugin().status().ir.map(|i| i.name), Some("Far Cab".into()));
@@ -211,8 +213,44 @@ fn a_host_chunk_loads_any_file_and_changes_nothing_else() {
     }
 
     // An empty value unloads.
-    h.load(&stave_replica_vst3::host_chunk(Some(&Request::Nothing), None)).unwrap();
+    let current = h.save();
+    h.load(&stave_replica_vst3::host_chunk(&current, Some(&Request::Nothing), None)).unwrap();
     settle(&mut h, |p| p.sounding().0.is_none());
+}
+
+/// Loading a model through the host keeps every knob the user set, not
+/// only one: the chunk carries the current values, so stave's rule (a
+/// knob a chunk never mentions takes its default) leaves them alone.
+/// A chunk built for a fresh instance (no current state) holds the
+/// extra state alone, and its knobs take their defaults.
+#[test]
+fn knobs_survive_a_model_load_from_the_host() {
+    let dir = scratch("host-knobs");
+    let model = dir.join("Kept Knobs.nam");
+    std::fs::copy(fixture("lstm16.replica.json"), &model).unwrap();
+
+    let mut h = PluginHarness::<Replica>::new(RATE, BLOCK);
+    // Every knob a user turns, off its default.
+    let set = [("input", 4.5), ("output", -3.0), ("mix", 0.6), ("ir mix", 0.25), ("ir", 0.0)];
+    let defaults: Vec<f64> = set.iter().map(|(name, _)| h.value(*name)).collect();
+    for (name, v) in set {
+        h.set(name, v);
+        assert_eq!(h.value(name), v);
+    }
+    let current = h.save();
+    h.load(&stave_replica_vst3::host_chunk(&current, Some(&Request::Path(model.clone())), None)).unwrap();
+    settle(&mut h, |p| p.sounding().0.is_some());
+    assert_eq!(h.plugin().status().model_path.as_deref(), Some(model.as_path()));
+    for (name, v) in set {
+        assert_eq!(h.value(name), v, "{name} keeps its value through a model load");
+    }
+
+    // With no current state, the chunk names the model and nothing else:
+    // the knobs take their defaults (exact-state semantics).
+    h.load(&stave_replica_vst3::host_chunk(&[], Some(&Request::Path(model.clone())), None)).unwrap();
+    for ((name, _), d) in set.into_iter().zip(defaults) {
+        assert_eq!(h.value(name), d, "{name} takes its default from a chunk that never mentions it");
+    }
 }
 
 /// A state saved before host control (version 1 text, a chooser step
