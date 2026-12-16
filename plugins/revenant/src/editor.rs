@@ -6,7 +6,7 @@
 //! were. Under them the mind (LEARN / MEMORY / CHAOS / HORIZON) and the
 //! voice (DREAM / MIX), and the BYPASS (red lamp) / SLEEP (blue lamp) footswitches.
 
-use core::f64::consts::TAU;
+use core::f64::consts::{GOLDEN_RATIO, TAU};
 use std::sync::OnceLock;
 
 use stave::face::material;
@@ -68,7 +68,7 @@ const GLOW_LEVELS: usize = 8;
 /// golden-angle spiral, jittered — a fixed body plan, the same creature
 /// every time.
 fn neuron_pos(i: usize) -> (f64, f64) {
-    let golden = TAU * (1.0 - 1.0 / 1.618_034);
+    let golden = TAU * (1.0 - 1.0 / GOLDEN_RATIO);
     let r = 0.8 * ((i as f64 + 0.6) / N as f64).sqrt();
     let a = i as f64 * golden;
     let j = |k: u32| {

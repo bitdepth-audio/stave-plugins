@@ -24,15 +24,23 @@ fi
 WORK="${RUNNER_TEMP:-$ROOT/target}/splinter-samples"
 rm -rf "$WORK/out"
 mkdir -p "$WORK"
-# The venv's interpreter: bin/ on Unix, Scripts/ on Windows.
+# The venv: one per interpreter version and package pins, complete only
+# once .complete is written last, so an interrupted or failed creation (no
+# ensurepip, a failed pip) is rebuilt rather than reused half-made.
+PACKAGES=(numpy==2.5.5 soundfile==0.14.0)
+py=python3
+command -v python3 >/dev/null && python3 -c '' 2>/dev/null || py=python
+key=$("$py" -c 'import sys; print("py%d.%d" % sys.version_info[:2])')-$(printf '%s\n' "${PACKAGES[@]}" | cksum | cut -d' ' -f1)
+VENV="$WORK/venv-$key"
+# Its interpreter: bin/ on Unix, Scripts/ on Windows.
 venv_python() {
-  if [[ -x "$WORK/venv/bin/python" ]]; then echo "$WORK/venv/bin/python"; else echo "$WORK/venv/Scripts/python.exe"; fi
+  if [[ -x "$VENV/bin/python" ]]; then echo "$VENV/bin/python"; else echo "$VENV/Scripts/python.exe"; fi
 }
-if [[ ! -x "$(venv_python)" ]]; then
-  py=python3
-  command -v python3 >/dev/null && python3 -c '' 2>/dev/null || py=python
-  "$py" -m venv "$WORK/venv"
-  "$(venv_python)" -m pip install --quiet numpy==2.5.5 soundfile==0.14.0
+if [[ ! -f "$VENV/.complete" ]]; then
+  rm -rf "$VENV"
+  "$py" -m venv "$VENV"
+  "$(venv_python)" -m pip install --quiet "${PACKAGES[@]}"
+  touch "$VENV/.complete"
 fi
 PY=$(venv_python)
 "$PY" -I "$ROOT/plugins/splinter/tools/samples.py" fetch "$WORK/src" --origins "$SAMPLES/origins.csv"
