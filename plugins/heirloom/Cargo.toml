@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 stave.workspace = true
+tape-delay-core.workspace = true
 
 [dev-dependencies]
 stave-host.workspace = true

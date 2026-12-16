@@ -7,6 +7,8 @@
 //! editor.rs   the face, a pure function of params
 //! presets.rs  factory presets
 //! controls.rs the panel → amplifier-design boundary
+//! cab.rs      CAB's factory cabinets (the section itself: crates/cab; the
+//!               header, stage and pedal enclosures: crates/rig-face)
 //! engine.rs   `Anvil` and its `impl Plugin` (identity, state migrations,
 //!               processing) over the engine/ components
 //! tests/      checks.rs (every generic check, one line), the editor,
@@ -18,6 +20,7 @@
 //! crossfaded by FOCUS: one honest tube path, and the impossible
 //! split where the chug cannot touch the teeth. Five laws green.
 
+mod cab;
 mod controls;
 mod editor;
 mod engine;
@@ -28,6 +31,9 @@ pub use engine::Anvil;
 /// For the workspace conformance suite (perf profile, rate invariance).
 #[doc(hidden)]
 pub use engine::RcCoupledTriodeCascade;
+/// For the laws (COLLAPSE's voice and onset counts).
+#[doc(hidden)]
+pub use engine::AnvilTaps;
 pub use params::AnvilParameters;
 
 stave::export!(Anvil, vst3_class_ids: {

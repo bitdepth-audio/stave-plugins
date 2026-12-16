@@ -76,6 +76,18 @@ impl Spring {
         }
     }
 
+    pub(super) fn reset(&mut self) {
+        for s in &mut self.springs {
+            s.line.reset();
+            s.chain = [0.0; STAGES];
+            s.fb = 0.0;
+        }
+        for (damp, xducer) in self.damp.iter_mut().zip(&mut self.xducer) {
+            damp.reset();
+            xducer.reset();
+        }
+    }
+
     /// One frame of mono drive → the tank's [L, R].
     #[inline]
     pub(super) fn tick(&mut self, x: f32) -> [f32; 2] {

@@ -39,6 +39,14 @@ impl Ensemble {
         self.amount = if on { 1.0 } else { 0.0 };
     }
 
+    pub(super) fn reset(&mut self, on: bool) {
+        for l in &mut self.lines {
+            l.reset();
+        }
+        self.phase = [0.0, 1.0 / 3.0, 2.0 / 3.0];
+        self.reset_to(on);
+    }
+
     #[inline]
     pub(super) fn tick(&mut self, x: [f32; 2], on: bool, depth: f32) -> [f32; 2] {
         let target = if on { 1.0 } else { 0.0 };

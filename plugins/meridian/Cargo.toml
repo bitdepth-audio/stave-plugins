@@ -1,0 +1,21 @@
+[package]
+name = "stave-meridian-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Stave Meridian — pan and stereo image: drag the sound between two speakers, pull its ends to set its width."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stave.workspace = true
+
+[dev-dependencies]
+stave-test.workspace = true
+
+[lints]
+workspace = true

@@ -35,6 +35,13 @@ impl Preamp {
         }
     }
 
+    pub(super) fn reset(&mut self) {
+        for (t, c) in self.tubes.iter_mut().zip(self.couplers.iter_mut()) {
+            t.reset();
+            c.reset();
+        }
+    }
+
     /// Re-drive for a block.
     pub(super) fn set_drive(&mut self, drive: f32) {
         self.drive = drive;

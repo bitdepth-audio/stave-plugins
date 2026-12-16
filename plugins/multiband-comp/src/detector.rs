@@ -52,7 +52,10 @@ impl RmsWindow {
         let square = x * x;
         self.sum += f64::from(square) - f64::from(self.squares[self.next]);
         self.squares[self.next] = square;
-        self.next = (self.next + 1) % self.squares.len();
+        self.next += 1;
+        if self.next == self.squares.len() {
+            self.next = 0;
+        }
         (self.sum.max(0.0) / self.squares.len() as f64).sqrt() as f32
     }
 }
@@ -64,6 +67,7 @@ pub struct Detector {
     hpf_hz: f32,
     rms: RmsWindow,
     follower: EnvelopeFollower,
+    retime_phase: u8,
 }
 
 impl Detector {
@@ -77,6 +81,7 @@ impl Detector {
                 release_ms: 100.0,
                 slow_release_ms: None,
             }),
+            retime_phase: 0,
         }
     }
 
@@ -86,6 +91,7 @@ impl Detector {
         self.hpf_hz = 0.0;
         self.rms.prepare(sample_rate);
         self.follower.prepare(sample_rate);
+        self.retime_phase = 0;
     }
 
     /// One sample of mono detector input; returns the envelope (linear).
@@ -108,23 +114,28 @@ impl Detector {
         let rms = self.rms.push(x);
         let input = x.abs() + s.rms * (rms - x.abs());
 
-        let envelope = self.follower.state();
-        let dependence = if s.transient > 0.0 {
-            s.transient
-        } else {
-            character.attack_dependence
-        };
-        let mut attack_ms = s.attack_ms * character.attack_scale;
-        if dependence > 0.0 {
-            attack_ms =
-                (attack_ms * attack_shrink(dependence, envelope, input)).max(FASTEST_ATTACK_MS);
+        // Control-rate program-dependence retiming (every 16 samples = 0.33 ms @ 48 kHz)
+        // avoids 2–3 exp() calls per sample on every band.
+        if self.retime_phase == 0 {
+            let envelope = self.follower.state();
+            let dependence = if s.transient > 0.0 {
+                s.transient
+            } else {
+                character.attack_dependence
+            };
+            let mut attack_ms = s.attack_ms * character.attack_scale;
+            if dependence > 0.0 {
+                attack_ms =
+                    (attack_ms * attack_shrink(dependence, envelope, input)).max(FASTEST_ATTACK_MS);
+            }
+            let stretch = character.release_stretch(envelope, s.threshold_db);
+            self.retime(EnvelopeTimes {
+                attack_ms,
+                release_ms: s.release_ms * character.release_scale * stretch,
+                slow_release_ms: character.slow_release_ms.map(|ms| ms * stretch),
+            });
         }
-        let stretch = character.release_stretch(envelope, s.threshold_db);
-        self.retime(EnvelopeTimes {
-            attack_ms,
-            release_ms: s.release_ms * character.release_scale * stretch,
-            slow_release_ms: character.slow_release_ms.map(|ms| ms * stretch),
-        });
+        self.retime_phase = (self.retime_phase + 1) & 15;
         self.follower.tick(input)
     }
 

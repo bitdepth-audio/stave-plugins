@@ -132,6 +132,23 @@ impl Sample {
         None
     }
 
+    /// Frames `first..first + n` held in one piece in memory: the buffer
+    /// and the frame it starts at.
+    #[inline]
+    pub fn contiguous(&self, first: isize, n: usize) -> Option<(isize, &[f32])> {
+        if first < 0 {
+            return None;
+        }
+        let (first, ch) = (first as usize, usize::from(self.channels));
+        if (first + n) * ch <= self.frames.len() {
+            return Some((0, &self.frames));
+        }
+        self.spans
+            .iter()
+            .find(|s| s.start <= first && (first + n - s.start) * ch <= s.frames.len())
+            .map(|s| (s.start as isize, &*s.frames))
+    }
+
     /// Channel `c` of frame `j` of a resident sample; silence outside it.
     #[inline]
     pub fn frame(&self, j: isize, c: usize) -> f32 {
@@ -143,14 +160,13 @@ impl Sample {
         }
     }
 
-    /// Channel `c` at fractional frame `pos` of a resident sample,
-    /// interpolated ([`interp`]); silence outside the recording.
+    /// Channel `c` at fractional frame `pos` of a resident sample, read at
+    /// `step` frames per output frame ([`interp`]); silence outside the
+    /// recording.
     #[inline]
-    pub fn at(&self, pos: f64, c: usize) -> f32 {
-        let i = pos.floor();
-        let t = (pos - i) as f32;
-        let i = i as isize;
-        interp::cubic(self.frame(i - 1, c), self.frame(i, c), self.frame(i + 1, c), self.frame(i + 2, c), t)
+    pub fn at(&self, pos: f64, c: usize, step: f64) -> f32 {
+        interp::read_strided(&self.frames, usize::from(self.channels), c, pos, step)
+            .unwrap_or_else(|| interp::read(|j| self.frame(j, c), pos, step))
     }
 
     /// Read frames `start..end` of a streamed sample into memory (a loop's

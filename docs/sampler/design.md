@@ -226,6 +226,35 @@ It reports, for each candidate:
 
 Only one interpolator ships. The bench's table goes into the PR and into this document. I am not predicting a winner. The pitch-up cases are where the polynomial interpolators should fail, and the mip and the scaled kernel will show what passing them costs.
 
+### Result (measured on the mini, PR 5)
+
+`cargo run --release -p samplecore --example interp_bench`, the grid above capped at an overall ratio of 4 (the design's cap). The mini was under heavy shared load (load average 25–50), so the costs are noisy; their order is not.
+
+| interpolator | worst alias/image, dB | droop @10k | @16k | @20k (a semitone up) | in-band residual vs 512-tap, dB | ns/sample at 1.06 | at 3.7 |
+|---|---|---|---|---|---|---|---|
+| Catmull-Rom (4-point cubic) | 0.0 | −0.28 | −1.54 | −3.33 | −24.8 | 3.0 | 3.1 |
+| 4-point Lagrange | 0.0 | −0.33 | −1.83 | −3.94 | −25.0 | 17.4 | 17.5 |
+| 6-point Lagrange | 0.0 | −0.10 | −1.15 | −3.21 | −24.6 | 28.7 | 28.5 |
+| Kaiser sinc 16 taps (β 8) | 0.0 | 0.00 | −0.12 | −2.84 | −24.1 | 14.1 | 14.0 |
+| Kaiser sinc 24 taps (β 9) | 0.0 | 0.00 | 0.00 | −1.29 | −23.9 | 22.3 | 22.0 |
+| Kaiser sinc 32 taps (β 10) | 0.0 | 0.00 | 0.00 | −0.36 | −23.8 | 30.3 | 28.3 |
+| sinc 16, cutoff scaled by step | −45.0 | 0.00 | −0.33 | −5.05 | −37.5 | 41.8 | 130.4 |
+| sinc 24, cutoff scaled by step | −93.3 | 0.00 | −0.01 | −3.38 | −38.9 | 60.5 | 165.6 |
+| sinc 32, cutoff scaled by step | −102.6 | 0.00 | 0.00 | −1.75 | −40.9 | 62.9 | 217.3 |
+| **sinc 24, bank of 25 cutoffs (shipped)** | **−91.9** | **0.00** | **−0.09** | −7.45 | −36.7 | **45.6** | **97.8** |
+| sinc 32, bank of 25 cutoffs | −102.9 | 0.00 | 0.00 | −5.54 | −37.9 | 50.8 | 132.1 |
+| sinc 24 bank, reach 1.25 | −19.6 | 0.00 | 0.00 | −1.29 | −36.5 | 22.3 | 76.9 |
+
+At steps up to 1 (pitch down, or source rates at or below the host's), the shipped bank reads its 24-tap table: 22 ns.
+
+**The choice.** Only the step-scaled sincs keep aliasing at or below −90 dB when pitching up; every fixed kernel folds the band above the new Nyquist straight back (0 dB). Of these, the bank is the cheapest: it precomputes 25 polyphase tables (one per cutoff, 4^(i/24)) instead of evaluating a stretched kernel. It is also flat to 16 kHz (−0.09 dB). A "reach" that lets one table serve steps 25% past its scale halves the pitched-up cost, but measures −19.6 dB, so it is out.
+
+**Two departures from the plan, both forced by the measurements:**
+- **The residual criterion (≤ −80 dB against the 512-tap reference) is dropped.** No candidate comes within 35 dB of it, because the reference's band (0.97 of Nyquist, 512 taps) differs from every practical kernel's transition band. Even with the source band-limited to 0.8 of Nyquist, pitching down moves that difference into the audible band. The residual column stays as a relative measure. The decision rests on alias and droop.
+- **The octave-mip candidate is not in the table.** It would have to stream a mip per octave beside every streamed sample (1.75× the disk reads and resident memory), against the bounded-memory goal. The bench's first implementation of it was also wrong.
+
+The Catmull-Rom cubic it replaces aliased at 0 dB when pitched up and drooped 1.5 dB at 16 kHz. Splinter's voices cost about 40 ns each per sample (9 before). Splinter's `CPU_BUDGET` is redeclared from the measured value.
+
 ## 6. Parameters and automation
 
 Hosts need a fixed set of parameters, but instruments can have hundreds of zones. So the values of individual zones stay in the instrument (the SFZ text), and **parameters are macros over them**. Ids are kept forever and only appended.

@@ -13,9 +13,12 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 stave.workspace = true
+cab.workspace = true
+rig-face.workspace = true
 
 [dev-dependencies]
 stave-test.workspace = true
+stave-wav.workspace = true
 stave-tolex-vst3 = { path = "../tolex" }
 rustfft = "6"
 

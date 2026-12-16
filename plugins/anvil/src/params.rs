@@ -3,8 +3,34 @@
 
 use stave::prelude::*;
 
-// DEFAULTS = the rhythm brief (2026-07-26): load anvil into tolex
-// and the pair IS the metalcore rig, no knob touched.
+use cab::CabLibrary;
+
+param_enum! {
+    /// DROP: off, down one to seven semitones (the classic drop pedal's
+    /// range), or an octave.
+    pub const DROP_STEPS: DropTuning = ["OFF", "−1", "−2", "−3", "−4", "−5", "−6", "−7", "OCT"];
+}
+
+param_enum! {
+    /// The cab's impulse response: the three factory 4x12s, or the user's
+    /// file (loaded from the CAB page; the session keeps the response).
+    pub const CAB_IMPULSES: CabImpulse = ["FORGE", "SLAG", "SPARK", "USER"];
+}
+
+impl DropTuning {
+    /// The shift in semitones (negative); `None` = off.
+    pub fn semitones(self) -> Option<f32> {
+        match self.0 {
+            0 => None,
+            8 => Some(-12.0),
+            step => Some(-(step as f32)),
+        }
+    }
+}
+
+// DEFAULTS = the rhythm brief (2026-07-26), now with its own cab: a new
+// instance is the whole metalcore rig, head into FORGE 412, no knob
+// touched. Into a cab plugin (Tolex), switch CAB off.
 #[derive(Params)]
 pub struct AnvilParameters {
     /// Preamp drive into the cascade, dB.
@@ -38,11 +64,45 @@ pub struct AnvilParameters {
     pub high_frequency_emphasis: FloatParam,
     /// Power squish drive — the squash's density.
     pub power_pair_overdrive: FloatParam,
+    /// Input trim, before DROP and the head: how hot the guitar hits it.
+    pub input_level: FloatParam,
     /// Output trim. Smoothing is DECLARED here (table-owned ramp),
     /// never hand-rolled in the engine.
     pub output_level: FloatParam,
     /// The framework gate owns click-free bypass; this carries the flag.
     pub bypass: BoolParam,
+    /// COLLAPSE: every pick spawns its own loop of the head, which
+    /// repeats every TIME and collapses (quieter, darker, slower,
+    /// dirtier) over LIFE. Off = the head alone, bit-identical.
+    pub collapse: BoolParam,
+    /// The loop's length: how much of the head each pick records.
+    pub collapse_time: FloatParam,
+    /// How long each pick's loop survives (−60 dB at LIFE).
+    pub collapse_life: FloatParam,
+    /// How loud the loops sit under the head.
+    pub collapse_mix: FloatParam,
+    /// DROP's footswitch: the pedal in or out of the chain.
+    pub drop_on: BoolParam,
+    /// DROP: the drop-tune pedal in front of the head (polyphonic).
+    pub drop_tuning: EnumParam<DropTuning>,
+    /// The pedal's dry/shifted blend: 1 = a true downtune, less = the
+    /// dry guitar doubled under its drop.
+    pub drop_blend: FloatParam,
+    /// CAB: the cabinet after the head, in or out. On for a new instance;
+    /// a session saved before the cab existed loads with it off (it was
+    /// feeding a cab of its own).
+    pub cab_on: BoolParam,
+    /// Which impulse response the cab plays.
+    pub cab_ir: EnumParam<CabImpulse>,
+    /// High-pass after the cabinet: rumble out (20 Hz = open).
+    pub cab_low_cut: FloatParam,
+    /// Low-pass after the cabinet: air out (20 kHz = open).
+    pub cab_high_cut: FloatParam,
+    /// The cabinet against the head without it.
+    pub cab_mix: FloatParam,
+    /// The cab's engine, loader and face state.
+    #[param(skip)]
+    pub cab_library: Arc<CabLibrary>,
 }
 
 impl Default for AnvilParameters {
@@ -92,12 +152,59 @@ impl Default for AnvilParameters {
                 .default(12.0)
             .unit(Unit::Db)
             .group("Power"),
+            input_level: FloatParam::new(ParamId(21), "input", Range::linear(-24.0, 24.0))
+                .default(0.0)
+                .unit(Unit::Db)
+                .group("Output")
+                .smooth(Smooth::ms(5.0)),
             output_level: FloatParam::new(ParamId(1), "output", Range::linear(-24.0, 24.0))
                 .default(0.0)
                 .unit(Unit::Db)
                 .group("Output")
                 .smooth(Smooth::ms(5.0)),
             bypass: BoolParam::bypass(ParamId(2), "bypass").group("Output"),
+            collapse: BoolParam::new(ParamId(15), "collapse", false)
+                .group("Collapse")
+                .names("OFF", "ON"),
+            collapse_time: FloatParam::new(ParamId(16), "time", Range::log(0.25, 8.0))
+                .default(2.0)
+                .unit(Unit::Custom { label: "s", decimals: 2 })
+                .group("Collapse"),
+            collapse_life: FloatParam::new(ParamId(17), "life", Range::log(2.0, 60.0))
+                .default(12.0)
+                .unit(Unit::Custom { label: "s", decimals: 1 })
+                .group("Collapse"),
+            // 0.5 = the loops 6 dB under the head.
+            collapse_mix: FloatParam::new(ParamId(18), "mix", Range::linear(0.0, 1.0))
+                .default(0.5)
+                .unit(Unit::Percent)
+                .group("Collapse")
+                .smooth(Smooth::ms(20.0)),
+            drop_on: BoolParam::new(ParamId(22), "drop on", true).group("Drop"),
+            drop_tuning: EnumParam::new(ParamId(19), "drop", DropTuning(0)).group("Drop"),
+            drop_blend: FloatParam::new(ParamId(20), "blend", Range::linear(0.0, 1.0))
+                .default(1.0)
+                .unit(Unit::Percent)
+                .group("Drop")
+                .smooth(Smooth::ms(20.0)),
+            cab_on: BoolParam::new(ParamId(23), "cab", true).group("Cab").names("OFF", "ON"),
+            cab_ir: EnumParam::new(ParamId(24), "ir", CabImpulse(0)).group("Cab"),
+            cab_low_cut: FloatParam::new(ParamId(25), "low cut", Range::log(20.0, 300.0))
+                .default(20.0)
+                .unit(Unit::Hz)
+                .group("Cab")
+                .smooth(Smooth::ms(20.0)),
+            cab_high_cut: FloatParam::new(ParamId(26), "high cut", Range::log(2_000.0, 20_000.0))
+                .default(20_000.0)
+                .unit(Unit::Hz)
+                .group("Cab")
+                .smooth(Smooth::ms(20.0)),
+            cab_mix: FloatParam::new(ParamId(27), "cab mix", Range::linear(0.0, 1.0))
+                .default(1.0)
+                .unit(Unit::Percent)
+                .group("Cab")
+                .smooth(Smooth::ms(20.0)),
+            cab_library: Arc::new(CabLibrary::new(&crate::cab::CABINETS, &crate::cab::HEAD)),
         }
     }
 }

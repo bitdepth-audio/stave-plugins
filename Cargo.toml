@@ -23,6 +23,23 @@ members = [
     "conformance",
     "plugins/splinter",
     "crates/samplecore",
+    "plugins/worldline",
+    "plugins/undertow",
+    "plugins/lodestone",
+    "plugins/meridian",
+    "plugins/contour",
+    "plugins/lucid",
+    "plugins/shiver",
+    "plugins/ballast",
+    "plugins/replica",
+    "plugins/alnico",
+    "tools/moduleinfo",
+    "crates/tape-delay-core",
+    "crates/exchange",
+    "crates/cab",
+    "crates/rig-face",
+    "plugins/strata",
+    "plugins/fracture",
 ]
 
 [workspace.package]
@@ -51,11 +68,16 @@ needless_range_loop = "allow"
 # Upgrade with scripts/bump-framework.sh (all together). To co-edit a
 # sibling checkout at ../stave instead, see scripts/link-framework.sh.
 libc = "0.2"
-stave = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
-stave-dsp = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
-stave-host = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
-stave-measure = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
-stave-test = { git = "https://github.com/stave-dsp/stave", tag = "v0.5.0" }
+tape-delay-core = { path = "crates/tape-delay-core" }
+exchange = { path = "crates/exchange" }
+cab = { path = "crates/cab" }
+rig-face = { path = "crates/rig-face" }
+stave = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-dsp = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-host = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-measure = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-test = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
+stave-wav = { git = "https://github.com/stave-dsp/stave", rev = "59e307df1d4bae1f62e292f5d1663393c02a8704" }
 thiserror = "2"
 
 [profile.release]

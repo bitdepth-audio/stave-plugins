@@ -249,34 +249,46 @@ impl SplitBandAmplifier {
         );
     }
 
+    /// The bands' branch inputs: the crossover, then the isolation
+    /// guards in front of the deep branches. Order: low, low-mid, high.
     #[inline]
-    pub(super) fn process_sample(&mut self, input_sample: f32) -> f32 {
+    pub(super) fn branch_inputs(&mut self, input_sample: f32) -> [f32; 3] {
         let frequency_bands = self.crossover.split_sample(input_sample);
+        [
+            self.low_band_isolation_filter
+                .blend_input(frequency_bands.low_band, self.isolation_amount),
+            self.low_mid_band_isolation_filter
+                .blend_input(frequency_bands.low_mid_band, self.isolation_amount),
+            frequency_bands.high_band,
+        ]
+    }
 
-        let guarded_low_band_input = self
-            .low_band_isolation_filter
-            .blend_input(frequency_bands.low_band, self.isolation_amount);
-        let unguarded_low_band_output = self.low_band_branch.process_sample(guarded_low_band_input);
+    /// The bands' branches, in [`branch_inputs`](Self::branch_inputs)'
+    /// order (run them with `process_branches`).
+    #[inline]
+    pub(super) fn branches_mut(&mut self) -> [&mut AmplifierBranch; 3] {
+        [
+            &mut self.low_band_branch,
+            &mut self.low_mid_band_branch,
+            &mut self.high_band_branch,
+        ]
+    }
+
+    /// The branches' outputs recombined: the isolation guards behind the
+    /// deep branches, the low band's phase compensation, the band gains.
+    #[inline]
+    pub(super) fn combine_outputs(&mut self, branch_outputs: [f32; 3]) -> f32 {
+        let [unguarded_low_band_output, unguarded_low_mid_band_output, high_band_output] =
+            branch_outputs;
         let guarded_low_band_output = self
             .low_band_isolation_filter
             .blend_output(unguarded_low_band_output, self.isolation_amount);
         let phase_compensated_low_band_output = self
             .crossover
             .compensate_low_band_phase(guarded_low_band_output);
-
-        let guarded_low_mid_band_input = self
-            .low_mid_band_isolation_filter
-            .blend_input(frequency_bands.low_mid_band, self.isolation_amount);
-        let unguarded_low_mid_band_output = self
-            .low_mid_band_branch
-            .process_sample(guarded_low_mid_band_input);
         let low_mid_band_output = self
             .low_mid_band_isolation_filter
             .blend_output(unguarded_low_mid_band_output, self.isolation_amount);
-
-        let high_band_output = self
-            .high_band_branch
-            .process_sample(frequency_bands.high_band);
 
         self.measurements.low_band_output_peak = self
             .measurements

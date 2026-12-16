@@ -119,10 +119,10 @@ pub struct Eddy {
 
 impl Plugin for Eddy {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.eddy.vst3",
-        name: "Stave Eddy",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.eddy.vst3",
+        name: "Eddy",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "A feedback delay whose read head breathes.",
         features: &[Feature::AudioEffect, Feature::Delay, Feature::Stereo],
         ..Info::EFFECT

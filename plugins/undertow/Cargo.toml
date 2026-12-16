@@ -1,0 +1,22 @@
+[package]
+name = "stave-undertow-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Stave Undertow — a pitch-tracking sub: the input's own fundamental, divided down."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stave.workspace = true
+
+[dev-dependencies]
+stave-test.workspace = true
+stave-host.workspace = true
+
+[lints]
+workspace = true

@@ -94,10 +94,10 @@ pub struct Revenant {
 
 impl Plugin for Revenant {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.revenant.vst3",
-        name: "Stave Revenant",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.revenant.vst3",
+        name: "Revenant",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "A neural network that learns your playing and keeps playing when you stop.",
         features: &[Feature::AudioEffect, Feature::Stereo],
         ..Info::EFFECT

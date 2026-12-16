@@ -73,6 +73,13 @@ impl Detector {
         self.rel = 1.0 - (-1000.0 / (RELEASE_MS * sample_rate)).exp();
     }
 
+    pub(super) fn reset(&mut self) {
+        for f in self.bands.iter_mut().flatten() {
+            f.reset();
+        }
+        self.env = [0.0; CLASSES];
+    }
+
     /// One frame of mono input → each class's drive level (its band
     /// envelope, gated by WIND, dominance and its neighbours).
     #[inline]

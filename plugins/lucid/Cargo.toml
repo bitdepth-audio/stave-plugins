@@ -1,0 +1,22 @@
+[package]
+name = "stave-lucid-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Lucid — automatic perception-driven mastering EQ: a hearing model steers a zero-latency 40-band EQ to recover what is masked and tame what dominates."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+stave.workspace = true
+
+[dev-dependencies]
+stave-test.workspace = true
+stave-host.workspace = true
+
+[lints]
+workspace = true

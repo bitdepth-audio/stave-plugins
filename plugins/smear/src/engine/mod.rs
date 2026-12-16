@@ -61,9 +61,28 @@ pub struct Smear {
     cost: CostTaps,
     chans: PerChannel<ChanState, MAX_CHANS>,
     ctrl_phase: usize,
+    decay_pole: f32,
 
     controls: Controls,
     params: Arc<SmearParams>,
+}
+
+/// Sample-rate invariant one-pole LP decay pole matching `tone * 0.9` at 48 kHz.
+#[inline]
+fn tone_decay_pole(sample_rate: f32, tone: f32) -> f32 {
+    if (sample_rate - 48_000.0).abs() < 1.0 {
+        tone * 0.9
+    } else {
+        let target_decay = (tone * 0.9).clamp(0.0, 0.9999);
+        if target_decay == 0.0 {
+            0.0
+        } else {
+            1.0 - stave::dsp::tau_coeff(
+                seconds(f64::from(1.0 / (-(48_000.0 * target_decay.ln())))),
+                sample_rate,
+            )
+        }
+    }
 }
 
 /// Cubic soft-clip: transparent below ~0.7, asymptotic toward ±1.
@@ -77,10 +96,10 @@ fn soft_clip(x: f32) -> f32 {
 
 impl Plugin for Smear {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.smear.vst3",
-        name: "Stave Smear",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.smear.vst3",
+        name: "Smear",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Sympathetic Garden — self-tuning resonator field; smear blooms across pitches.",
         features: &[Feature::AudioEffect, Feature::Reverb, Feature::Stereo],
         ..Info::EFFECT
@@ -120,6 +139,7 @@ impl Plugin for Smear {
                 )
             }),
             ctrl_phase: 0,
+            decay_pole: tone_decay_pole(48_000.0, params.tone.value()),
             controls: Controls::new(params),
             params: params.clone(),
         }
@@ -132,6 +152,7 @@ impl Plugin for Smear {
             c.reset();
         }
         self.ctrl_phase = 0;
+        self.decay_pole = tone_decay_pole(sample_rate, self.params.tone.value());
         self.controls.prepare(env);
         self.cost.prepare(sample_rate);
         for c in self.chans.iter_mut() {
@@ -145,12 +166,14 @@ impl Plugin for Smear {
             c.update_coeffs(self.sample_rate, self.params.decay.value(), 0.0, 0.0);
         }
         self.ctrl_phase = 0;
+        self.decay_pole = tone_decay_pole(self.sample_rate, self.params.tone.value());
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
         let mut ramps = self.controls.ramp(block, &self.params);
         let sample_rate = self.sample_rate;
-        let (gardens, ctrl_phase) = (&mut self.chans, &mut self.ctrl_phase);
+        let (gardens, ctrl_phase, cached_pole) =
+            (&mut self.chans, &mut self.ctrl_phase, &mut self.decay_pole);
         // Makeup gain: only a handful of resonators ring at once and each is
         // normalised to ~unity peak, so the raw sum is quiet. Bring the wet
         // up to roughly dry level; soft-clip catches dense excitation.
@@ -162,6 +185,7 @@ impl Plugin for Smear {
             let out_lin = db_to_amp(v.output);
             // Control-rate update: coefficients + tuning drift.
             if *ctrl_phase == 0 {
+                *cached_pole = tone_decay_pole(sample_rate, v.tone);
                 let depth = v.depth;
                 for (ci, c) in gardens.iter_mut().enumerate() {
                     c.update_coeffs(sample_rate, v.decay, v.motion, v.flux);
@@ -191,6 +215,10 @@ impl Plugin for Smear {
             let drive = v.drive;
             let drive_k = 1.0 + drive * 6.0;
             let exc_gain = v.seed * 0.6;
+            let inv_drive_sqrt = if drive > 0.0 { 1.0 / drive_k.sqrt() } else { 1.0 };
+            let is_48k = (sample_rate - 48_000.0).abs() < 1.0;
+            let decay_pole = if is_48k { v.tone * 0.9 } else { *cached_pole };
+            let lp = 1.0 - decay_pole;
 
             for c in 0..frame.lanes() {
                 let dry = frame.input(c);
@@ -215,7 +243,7 @@ impl Plugin for Smear {
                     // DRIVE — soft saturation in the excitation path adds
                     // warmth and tames the regenerative feedback.
                     if drive > 0.0 {
-                        exc = (exc * drive_k).tanh() / drive_k.sqrt();
+                        exc = (exc * drive_k).tanh() * inv_drive_sqrt;
                     }
 
                     let y = g.a1[i] * g.y1[i] - g.a2[i] * g.y2[i] + g.b0[i] * exc;
@@ -229,9 +257,8 @@ impl Plugin for Smear {
 
                 let wet = soft_clip(wet * norm);
 
-                // TONE: one-pole HF damping.
-                let lp = 1.0 - v.tone * 0.9;
-                g.tone_state = g.tone_state * (1.0 - lp) + wet * lp;
+                // TONE: one-pole HF damping (sample-rate invariant).
+                g.tone_state = g.tone_state * decay_pole + wet * lp;
                 let wet = g.tone_state;
 
                 frame.write(c, dry + (wet * out_lin - dry) * v.mix);
@@ -244,5 +271,9 @@ impl Plugin for Smear {
 
     fn face(params: &SmearParams) -> Option<Face> {
         Some(crate::editor::face(params))
+    }
+
+    fn tail(&self) -> Tail {
+        Tail::Infinite
     }
 }

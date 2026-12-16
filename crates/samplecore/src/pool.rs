@@ -62,6 +62,7 @@ pub struct Pool<const V: usize> {
 impl<const V: usize> Pool<V> {
     /// A pool over `inst`. Allocates.
     pub fn new(inst: Arc<Instrument>) -> Self {
+        crate::interp::warm();
         let bank = inst.samples.iter().any(|s| s.file.is_some()).then(|| Bank::new(streaming::files_of(&inst), V, 2));
         let mut voices: [SampleVoice; V] = core::array::from_fn(|_| SampleVoice::new());
         if let Some(b) = bank.as_ref() {

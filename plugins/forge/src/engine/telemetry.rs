@@ -2,7 +2,7 @@
 //! `Telemetry`: declared taps, the capture pairs, the transfer curve,
 //! and the per-block publish pass.
 
-use std::time::Instant;
+use stave::Instant;
 
 use stave::dsp::{shapes, StageKind};
 use stave::prelude::*;

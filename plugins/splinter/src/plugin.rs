@@ -154,19 +154,21 @@ impl Splinter {
 
 impl Plugin for Splinter {
     const INFO: Info = Info {
-        id: "com.ryanbahan.stave.splinter.vst3",
-        name: "Stave Splinter",
-        vendor: "Ryan Bahan",
-        url: "https://github.com/stave-dsp/stave",
+        id: "audio.bitdepth.splinter.vst3",
+        name: "Splinter",
+        vendor: "Bitdepth Audio",
+        url: "",
         description: "Every stick hit but the head: rimshots, cross-sticks, rims, shells, hoops, stands, sticks, bells.",
         features: &[Feature::Instrument, Feature::Drum, Feature::Sampler, Feature::Stereo],
         ..Info::INSTRUMENT
     };
-    /// 32 voices of two-layer cubic reads under a room: the perf check's
-    /// worst knobs measured ~95 ns a sample a channel on the Apple
-    /// Silicon build host (~9 ns per sounding voice, examples/voice_cost);
-    /// over twice that leaves a slower machine room.
-    const CPU_BUDGET: Budget = Budget::per_channel(250.0);
+    /// 32 voices of two-layer reads through samplecore's 24-tap sinc
+    /// (docs/sampler/design.md §5) under a room: the perf check measured
+    /// ~210–230 ns a sample a channel on the Apple Silicon build host
+    /// under heavy shared load (~40 ns per sounding voice,
+    /// examples/voice_cost; ~9 with the cubic it replaced); over twice
+    /// that leaves a slower machine room.
+    const CPU_BUDGET: Budget = Budget::per_channel(500.0);
     /// An instrument: no audio in, stereo out — stated.
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
     type Params = SplinterParams;
