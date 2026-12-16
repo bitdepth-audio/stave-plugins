@@ -685,6 +685,7 @@ name = "stave-chime-vst3"
 version = "0.0.1"
 dependencies = [
  "stave",
+ "stave-host",
  "stave-test",
 ]
 
