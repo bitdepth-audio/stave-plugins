@@ -10,17 +10,18 @@
 //! and gain (a cut's or notch's height is its Q); its Q handle (left)
 //! drags or scrolls Q; its range handle (right, violet, bells and
 //! shelves) drags the dynamic range. The pink handles drag the focus.
-//! Under the plot, the same values as bars: the selected band's
-//! FREQUENCY, GAIN, Q and RANGE, and the FOCUS. They live in this part
-//! because they move its nodes and handles (a face keeps every grab of
-//! one part still while another part is dragged).
+//! Under the plot, the band panel, as dials in three groups the way a
+//! dynamic EQ lays them out: the selected band's FREQ GAIN Q, its
+//! DYNAMICS (RANGE THRESH ATTACK RELEASE), and resonance control's FOCUS.
+//! They live in this part because they move its nodes and handles (a face
+//! keeps every grab of one part still while another part is dragged).
 
 use stave::face::part::Bake;
 use stave::face::{leaf, Area, Gesture, Grab, Part};
 use stave::prelude::*;
 use stave::telemetry::CAPTURE_LEN;
 
-use super::flat::{alpha, draw_bar, draw_label, fill_rect, frame_rect, BAR_H, DIM, INK, LABEL_H, LINE, PINK, TEAL, TRAVEL, VIOLET};
+use super::flat::{alpha, dial_hit, draw_dial, Look, fill_rect, frame_rect, DIAL_H, DIAL_W, DIM, INK, LINE, PINK, TEAL, TRAVEL, VIOLET};
 use super::{BAND_KEY, COLORS, SCALES, SCALE_KEY};
 use crate::feed::{point_hz, DYNAMICS, HIGH_HZ, LEN, LOW_HZ, POINTS, POST, PRE, RATE, REDUCTION};
 use crate::params::{ContourParams, BANDS};
@@ -30,11 +31,13 @@ const PAD_L: f64 = 36.0;
 const PAD_R: f64 = 36.0;
 const PAD_T: f64 = 12.0;
 const PAD_B: f64 = 22.0;
-/// The bars under the plot: their row, each bar's width and the gap.
-const STRIP_H: f64 = LABEL_H + BAR_H + 8.0;
-const STRIP_W: f64 = 150.0;
-const STRIP_GAP: f64 = 10.0;
-const STRIP_LABELS: [&str; 6] = ["FREQUENCY", "GAIN", "Q", "DYNAMIC RANGE", "FOCUS LOW", "FOCUS HIGH"];
+/// The band panel under the plot: a group-title row over a row of dials.
+const GROUP_H: f64 = 14.0;
+const STRIP_H: f64 = GROUP_H + DIAL_H + 6.0;
+/// The space (with a rule in it) between dial groups.
+const GROUP_GAP: f64 = 22.0;
+const DIALS: usize = 9;
+const DIAL_LABELS: [&str; DIALS] = ["FREQ", "GAIN", "Q", "RANGE", "THRESH", "ATTACK", "RELEASE", "LOW", "HIGH"];
 const NODE_R: f64 = 9.0;
 const HANDLE_R: f64 = 6.5;
 /// The Q and range handles sit this far left and right of the node.
@@ -61,6 +64,9 @@ struct Slot {
     slope: Bind,
     solo: Bind,
     range: Bind,
+    threshold: Bind,
+    attack: Bind,
+    release: Bind,
 }
 
 pub struct Spectrum {
@@ -144,21 +150,23 @@ fn plot_rect(r: Rect) -> Rect {
     Rect { x: r.x + PAD_L, y: r.y + PAD_T, w: r.w - PAD_L - PAD_R, h: r.h - PAD_T - PAD_B - STRIP_H }
 }
 
-/// Bar `i` of the strip under the plot (the whole control: label and bar);
-/// the band's four from the left, the focus pair from the right.
-fn strip(r: Rect, i: usize) -> Rect {
-    let y = r.y + r.h - STRIP_H;
-    let x = if i < 4 {
-        r.x + PAD_L + (STRIP_W + STRIP_GAP) * i as f64
-    } else {
-        r.x + r.w - PAD_R - (STRIP_W + STRIP_GAP) * (6 - i) as f64 + STRIP_GAP
+/// Dial `i`'s cell in the band panel: band FREQ GAIN Q from the left, its
+/// dynamics after a rule, resonance FOCUS LOW HIGH from the right.
+fn dial_cell(r: Rect, i: usize) -> Rect {
+    let y = r.y + r.h - STRIP_H + GROUP_H;
+    let left = r.x + PAD_L - 8.0;
+    let x = match i {
+        0..=2 => left + DIAL_W * i as f64,
+        3..=6 => left + 3.0 * DIAL_W + GROUP_GAP + DIAL_W * (i - 3) as f64,
+        _ => r.x + r.w - PAD_R + 8.0 - DIAL_W * (DIALS - i) as f64,
     };
-    Rect { x, y, w: STRIP_W, h: LABEL_H + BAR_H }
+    Rect { x, y, w: DIAL_W, h: DIAL_H }
 }
 
-fn strip_bar(r: Rect, i: usize) -> Rect {
-    let c = strip(r, i);
-    Rect { y: c.y + LABEL_H, h: BAR_H, ..c }
+/// The title over a run of dial cells, left-aligned on the first.
+fn group_title(s: &mut Scene, th: &Theme, first: Rect, text: &str, color: Color) {
+    let ty = &th.typography;
+    s.text_in(pt(first.x + 6.0, first.y - 4.0), text, ty.caption_size, color, ty.caption.align(TextAlign::Left));
 }
 
 /// Q's position across its (log) range.
@@ -180,6 +188,9 @@ impl Spectrum {
                 slope: b.slope.bind(),
                 solo: b.solo.bind(),
                 range: b.range.bind(),
+                threshold: b.threshold.bind(),
+                attack: b.attack.bind(),
+                release: b.release.bind(),
             }
         });
         let part = Spectrum {
@@ -214,11 +225,22 @@ impl Spectrum {
         (f.page(BAND_KEY) as usize).min(BANDS - 1)
     }
 
-    /// The strip's bars: what each moves, and its colour.
-    fn bars(&self, f: &Frame<'_>) -> [(Bind, Color); 6] {
+    /// The band panel's dials: what each moves, and its colour.
+    fn dials(&self, f: &Frame<'_>) -> [(Bind, Color); DIALS] {
         let k = self.selected(f);
         let s = &self.slots[k];
-        [(s.freq, COLORS[k]), (s.gain, COLORS[k]), (s.q, COLORS[k]), (s.range, VIOLET), (self.low, PINK), (self.high, PINK)]
+        let c = COLORS[k];
+        [
+            (s.freq, c),
+            (s.gain, c),
+            (s.q, c),
+            (s.range, VIOLET),
+            (s.threshold, VIOLET),
+            (s.attack, VIOLET),
+            (s.release, VIOLET),
+            (self.low, PINK),
+            (self.high, PINK),
+        ]
     }
 
     fn focus_handle(&self, g: &Geo, hz: f64) -> Rect {
@@ -427,12 +449,18 @@ impl Part for Spectrum {
             }
         }
 
-        // The strip: the selected band's values and the focus, as bars.
-        let dim_range = !sn_has_gain(&snaps[selected]);
-        for (i, (bind, color)) in self.bars(f).into_iter().enumerate() {
-            let label_color = if (i == 3 && dim_range) || (i >= 4 && !res_on) { alpha(DIM, 0.5) } else { DIM };
-            draw_label(s, f.theme, strip(r, i), STRIP_LABELS[i], label_color);
-            draw_bar(s, f, strip_bar(r, i), bind, color, false);
+        // The band panel: the selected band, its dynamics, the focus, as dials.
+        let has_gain = sn_has_gain(&snaps[selected]);
+        let kind_name = TYPE_NAMES[(snaps[selected].shape.kind as usize).min(5)];
+        group_title(s, f.theme, dial_cell(r, 0), &format!("{} · {kind_name}", BAND_NAMES[selected]), COLORS[selected]);
+        group_title(s, f.theme, dial_cell(r, 3), if has_gain { "DYNAMICS" } else { "DYNAMICS · BELLS AND SHELVES" }, alpha(VIOLET, if has_gain { 1.0 } else { 0.5 }));
+        group_title(s, f.theme, dial_cell(r, 7), "RESONANCE FOCUS", alpha(PINK, if res_on { 1.0 } else { 0.5 }));
+        let rule_x = dial_cell(r, 3).x - GROUP_GAP / 2.0;
+        let cell = dial_cell(r, 0);
+        fill_rect(s, Rect { x: rule_x, y: cell.y - GROUP_H + 2.0, w: 1.0, h: cell.h + GROUP_H - 6.0 }, LINE);
+        for (i, (bind, color)) in self.dials(f).into_iter().enumerate() {
+            let dim = (i == 1 && !has_gain) || ((3..=6).contains(&i) && !has_gain) || (i >= 7 && !res_on);
+            draw_dial(s, f, dial_cell(r, i), bind, DIAL_LABELS[i], color, if dim { Look::Dim } else { Look::Rest });
         }
         let hint = "CLICK A NODE · DRAG IT · LEFT HANDLE Q · RIGHT HANDLE DYNAMIC RANGE";
         let hint_font = ty.caption.align(TextAlign::Right);
@@ -473,8 +501,8 @@ impl Part for Spectrum {
 
     fn grabs(&self, r: Rect, f: &Frame<'_>, out: &mut Vec<Grab>) {
         let g = Geo::of(r, f);
-        for (i, (bind, _)) in self.bars(f).into_iter().enumerate() {
-            out.push(Grab { area: Area::Rect(strip_bar(r, i)), gesture: Gesture::Rotary { bind, travel: TRAVEL } });
+        for (i, (bind, _)) in self.dials(f).into_iter().enumerate() {
+            out.push(Grab { area: Area::Rect(dial_hit(dial_cell(r, i))), gesture: Gesture::Rotary { bind, travel: TRAVEL } });
         }
         if val(f, self.resonance) >= 0.5 {
             let travel = 0.5 * g.plot.w;
@@ -509,7 +537,7 @@ impl Part for Spectrum {
     fn reads(&self) -> Reads {
         let mut params = Vec::new();
         for s in &self.slots {
-            params.extend([s.used, s.on, s.kind, s.freq, s.gain, s.q, s.slope, s.solo, s.range]);
+            params.extend([s.used, s.on, s.kind, s.freq, s.gain, s.q, s.slope, s.solo, s.range, s.threshold, s.attack, s.release]);
         }
         params.extend([self.resonance, self.low, self.high, self.delta, self.bypass]);
         Reads::params(&params)

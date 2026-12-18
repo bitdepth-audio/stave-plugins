@@ -1,6 +1,6 @@
-//! Flat controls, Ableton-dense: a value bar (label over a bar that
-//! fills to the value and prints it), a segmented choice, a latching
-//! button, a section around a group, and a section head. One ground,
+//! Flat controls, Ableton-dense: a dial (label over a ring lit to the
+//! value, the value under it), a segmented choice, a latching button, a
+//! section around a group, and a section head. One ground,
 //! hairlines, and colour only where it means something.
 
 use stave::face::part::Bake;
@@ -50,72 +50,127 @@ fn plain(f: &Frame<'_>, b: Bind) -> f64 {
 
 // ------------------------------------------------------------ value bar
 
-/// The label row over a bar.
+/// The label row over a control.
 pub const LABEL_H: f64 = 13.0;
 pub const BAR_H: f64 = 22.0;
-/// A value bar's drag: this many points sweep its range.
+/// A dial's drag: this many points sweep its range.
 pub const TRAVEL: f64 = 160.0;
 
-/// A value bar's label, over `r` (the whole control).
-pub fn draw_label(s: &mut Scene, th: &Theme, r: Rect, label: &str, color: Color) {
-    s.text_in(pt(r.x + 1.0, r.y + 8.5), label, th.typography.caption_size, color, label_font(th));
+// ------------------------------------------------------------ dial
+
+/// A dial's cap radius, and its cell: label over the dial, value under it.
+pub const DIAL_R: f64 = 17.0;
+pub const DIAL_W: f64 = 66.0;
+pub const DIAL_H: f64 = LABEL_H + 3.0 + 2.0 * DIAL_R + 16.0;
+
+/// The dial's centre in its cell `r`.
+pub fn dial_centre(r: Rect) -> Pt {
+    pt(r.x + r.w / 2.0, r.y + LABEL_H + 3.0 + DIAL_R)
 }
 
-/// A value bar in `bar`: the fill (from zero when the range spans it),
-/// the position line, the frame (brighter when `lit`) and the value.
-pub fn draw_bar(s: &mut Scene, f: &Frame<'_>, bar: Rect, bind: Bind, color: Color, lit: bool) {
-    fill_rect(s, bar, WELL);
+/// Where a press grabs the dial in its cell `r`.
+pub fn dial_hit(r: Rect) -> Rect {
+    let c = dial_centre(r);
+    Rect { x: c.x - DIAL_R - 6.0, y: c.y - DIAL_R - 6.0, w: 2.0 * DIAL_R + 12.0, h: 2.0 * DIAL_R + 12.0 }
+}
+
+/// The 270° sweep's angle (radians, y-down) at normalized `v`.
+fn sweep(v: f64) -> f64 {
+    (135.0 + 270.0 * v.clamp(0.0, 1.0)).to_radians()
+}
+
+fn arc(c: Pt, r: f64, a: f64, b: f64) -> Path {
+    let n = (((b - a).abs() / 0.08).ceil() as usize).max(2);
+    let pts: Vec<Pt> = (0..=n).map(|i| {
+        let t = a + (b - a) * i as f64 / n as f64;
+        pt(c.x + t.cos() * r, c.y + t.sin() * r)
+    }).collect();
+    Path::polyline(&pts)
+}
+
+/// How a dial is drawn: at rest, lit (hovered or dragged), or dimmed (the
+/// selected band ignores it).
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum Look {
+    Rest,
+    Lit,
+    Dim,
+}
+
+/// A flat dial in its cell `r`: the label over it, a track ring with the
+/// value lit in `color` (from zero when the range spans it), a pointer,
+/// and the value under it.
+pub fn draw_dial(s: &mut Scene, f: &Frame<'_>, r: Rect, bind: Bind, label: &str, color: Color, look: Look) {
+    let (lit, dim) = (look == Look::Lit, look == Look::Dim);
+    let ty = &f.theme.typography;
+    let c = dial_centre(r);
+    let fade = if dim { 0.35 } else { 1.0 };
+    s.text_in(pt(c.x, r.y + 8.5), label, ty.caption_size, alpha(DIM, fade), ty.caption);
     let n = f.value(bind).clamp(0.0, 1.0);
     let zero = f.controller.param(bind.id).map_or(0.0, |p| {
         let (lo, hi) = (p.denormalize(0.0), p.denormalize(1.0));
-        if lo < 0.0 && hi > 0.0 && !p.display_log() {
-            p.normalize(0.0)
-        } else {
-            0.0
-        }
+        if lo < 0.0 && hi > 0.0 && !p.display_log() { p.normalize(0.0) } else { 0.0 }
     });
+    let ring = DIAL_R - 2.0;
+    s.stroke(arc(c, ring, sweep(0.0), sweep(1.0)), Stroke::new(if lit { LINE_HI } else { LINE }, 3.0));
     let (a, b) = (n.min(zero), n.max(zero));
-    fill_rect(s, Rect { x: bar.x + a * bar.w, y: bar.y, w: (b - a) * bar.w, h: bar.h }, alpha(color, 0.24));
-    s.solid(Path::rect(pt(bar.x + n * bar.w - 1.0, bar.y), 2.0, bar.h), alpha(color, 0.9));
-    frame_rect(s, bar, if lit { LINE_HI } else { LINE });
-    let ty = &f.theme.typography;
+    if b - a > 0.002 {
+        s.stroke(arc(c, ring, sweep(a), sweep(b)), Stroke::new(alpha(color, 0.9 * fade), 3.0));
+    }
+    s.solid(Path::circle(c, DIAL_R - 6.0), RAISE);
+    s.stroke(Path::circle(c, DIAL_R - 6.0), Stroke::new(if lit { LINE_HI } else { LINE }, 1.0));
+    let t = sweep(n);
+    let (dx, dy) = (t.cos(), t.sin());
+    let inner = (DIAL_R - 6.0) * 0.25;
+    let outer = DIAL_R - 6.0;
+    s.stroke(
+        Path::new().move_to(pt(c.x + dx * inner, c.y + dy * inner)).line_to(pt(c.x + dx * outer, c.y + dy * outer)),
+        Stroke::round(alpha(if dim { DIM } else { INK }, fade), 2.0),
+    );
     let text = f.controller.value_text(bind.id);
-    s.text_in(pt(bar.x + bar.w / 2.0, bar.y + bar.h / 2.0 + 3.5), text, ty.value_size, INK, ty.value);
+    s.text_in(pt(c.x, c.y + DIAL_R + 12.0), text, ty.value_size, alpha(INK, 0.9 * fade), ty.value);
 }
 
-/// A labelled bar: drag (up or right) to change, double-click to reset,
-/// scroll to nudge. Bipolar ranges fill from zero.
-pub struct Value {
+/// A labelled dial: drag up to raise, double-click to reset, scroll to nudge.
+pub struct Dial {
     bind: Bind,
     label: &'static str,
     color: Color,
 }
 
-impl Value {
-    pub fn node(bind: Bind, label: &'static str, color: Color, w: f64) -> FaceNode {
-        leaf(Value { bind, label, color }, w, LABEL_H + BAR_H)
-    }
-
-    fn bar(r: Rect) -> Rect {
-        Rect { x: r.x, y: r.y + LABEL_H, w: r.w, h: BAR_H }
+impl Dial {
+    pub fn node(bind: Bind, label: &'static str, color: Color) -> FaceNode {
+        leaf(Dial { bind, label, color }, DIAL_W, DIAL_H)
     }
 }
 
-impl Part for Value {
-    fn bake(&self, r: Rect, cx: &mut Bake<'_>) {
-        draw_label(cx.scene, cx.theme, r, self.label, DIM);
-    }
-
+impl Part for Dial {
     fn paint(&self, r: Rect, f: &Frame<'_>, s: &mut Scene) {
-        draw_bar(s, f, Self::bar(r), self.bind, self.color, f.focus.hover || f.focus.active);
+        let look = if f.focus.hover || f.focus.active { Look::Lit } else { Look::Rest };
+        draw_dial(s, f, r, self.bind, self.label, self.color, look);
     }
 
     fn grabs(&self, r: Rect, _f: &Frame<'_>, out: &mut Vec<Grab>) {
-        out.push(Grab { area: Area::Rect(Self::bar(r)), gesture: Gesture::Rotary { bind: self.bind, travel: TRAVEL } });
+        out.push(Grab { area: Area::Rect(dial_hit(r)), gesture: Gesture::Rotary { bind: self.bind, travel: TRAVEL } });
     }
 
     fn reads(&self) -> Reads {
         Reads::params(&[self.bind])
+    }
+}
+
+/// A thin vertical rule between dial groups, `h` tall.
+pub struct Rule;
+
+impl Rule {
+    pub fn node(h: f64) -> FaceNode {
+        leaf(Rule, 9.0, h)
+    }
+}
+
+impl Part for Rule {
+    fn bake(&self, r: Rect, cx: &mut Bake<'_>) {
+        fill_rect(cx.scene, Rect { x: r.x + 4.0, y: r.y + 4.0, w: 1.0, h: r.h - 8.0 }, LINE);
     }
 }
 
@@ -234,8 +289,13 @@ impl Part for Ground {
 
 /// `content` on a flat ground with a margin.
 pub fn section(content: FaceNode) -> FaceNode {
+    sized_section(content, Dim::Fill(1.0))
+}
+
+/// [`section`], `width` wide.
+pub fn sized_section(content: FaceNode, width: Dim) -> FaceNode {
     let ground = stave::face::measured(Ground).width(Dim::Fill(1.0)).height(Dim::Fill(1.0));
-    stack(vec![ground, content.margin(12.0)]).width(Dim::Fill(1.0))
+    stack(vec![ground, content.margin(12.0)]).width(width)
 }
 
 /// A section's head: its name, and a note after it, in the head's colour.
