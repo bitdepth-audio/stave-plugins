@@ -2,7 +2,10 @@
 //! hardware. Top deck exposes the three modeling tiers (`MODEL`: CIRCUIT,
 //! PUNCH, NEURAL, VARY), the studio multi-mic matrix (`MICS`: CLOSE, OH, ROOM,
 //! SIZE, BLEED), and the master kit bus (`KIT`: PEDAL, TONE, OUTPUT, ACTIVE,
-//! bypass). Below sit two editor-local pages (`SHELLS` and `METAL + CLAP`)
+//! bypass). The studio deck holds the live kit screen (top-down kit lit by
+//! each piece's level, plus the room-smash gain-reduction bar), `ROOM` (SPACE,
+//! SMASH, SYMPATHY), `GROOVE` (style, PLAY, SWING, FEEL) and the `TRACK` sidechain
+//! sensitivity. Below sit two editor-local pages (`SHELLS` and `METAL + CLAP`)
 //! covering all ten drum strips.
 
 use drumcore::PieceId;
@@ -52,6 +55,63 @@ fn theme() -> Theme {
         },
         ..base
     }
+}
+
+/// Top-down kit layout on the screen (x, y in 0..1, base radius in 0..1 of height).
+const KIT_SPOTS: [(f64, f64, f64); 10] = [
+    (0.50, 0.70, 0.20), // Kick
+    (0.33, 0.55, 0.12), // Snare
+    (0.27, 0.66, 0.05), // Rim / stick
+    (0.68, 0.58, 0.15), // Low tom
+    (0.56, 0.30, 0.11), // Mid tom
+    (0.42, 0.30, 0.10), // High tom
+    (0.16, 0.48, 0.10), // Hi-hat
+    (0.84, 0.36, 0.15), // Ride
+    (0.24, 0.20, 0.13), // Crash
+    (0.84, 0.78, 0.07), // Clap
+];
+
+fn kit_screen(f: &Frame<'_>, r: Rect, s: &mut Scene) {
+    screens::grid(f, r, s, 8, 4);
+    let ph = f.theme.palette.phosphor;
+    let tint = |a: f64| Color::rgba(ph.r, ph.g, ph.b, ph.a * a);
+    let bar_w = 10.0;
+    let kit_w = r.w - bar_w - 12.0;
+    for (k, &(x, y, rad)) in KIT_SPOTS.iter().enumerate() {
+        let level = f.tap(TimberTaps::PIECES[k]).clamp(0.0, 1.0);
+        let lit = (level * 2.2).min(1.0);
+        let c = pt(r.x + 6.0 + x * kit_w, r.y + y * r.h);
+        let radius = rad * r.h;
+        if lit > 0.002 {
+            s.solid(Path::circle(c, radius * (1.0 + 0.35 * lit)), tint(0.10 + 0.35 * lit));
+        }
+        s.stroke(Path::circle(c, radius), Stroke::new(tint(0.35 + 0.65 * lit), 1.4));
+    }
+    // Room smash gain-reduction bar (grows down from the top).
+    let gr = f.tap(TimberTaps::SMASH).clamp(0.0, 1.0);
+    let bx = r.x + r.w - bar_w - 6.0;
+    let (by, bh) = (r.y + 6.0, r.h - 12.0);
+    let frame = Path::new()
+        .move_to(pt(bx, by))
+        .line_to(pt(bx + bar_w, by))
+        .line_to(pt(bx + bar_w, by + bh))
+        .line_to(pt(bx, by + bh))
+        .close();
+    s.stroke(frame, Stroke::new(tint(0.35), 1.0));
+    if gr > 0.002 {
+        let h = bh * gr;
+        let fill = Path::new()
+            .move_to(pt(bx, by))
+            .line_to(pt(bx + bar_w, by))
+            .line_to(pt(bx + bar_w, by + h))
+            .line_to(pt(bx, by + h))
+            .close();
+        s.solid(fill, tint(0.85));
+    }
+}
+
+fn kit_moving(f: &Frame<'_>) -> bool {
+    f.tap(TimberTaps::ACTIVE) > 0.0 || f.tap(TimberTaps::SMASH) > 0.0
 }
 
 fn strip(p: &TimberParams, k: usize, gap: f64) -> FaceNode {
@@ -113,6 +173,42 @@ pub fn face(p: &TimberParams) -> Face {
     .gap(theme.space(1))
     .align(Align::Center);
 
+    let mut screen_taps = TimberTaps::PIECES.to_vec();
+    screen_taps.push(TimberTaps::SMASH);
+    screen_taps.push(TimberTaps::ACTIVE);
+    let studio = row(vec![
+        Display::new(300.0, 120.0, kit_screen)
+            .taps(&screen_taps)
+            .animated_while(kit_moving)
+            .node(),
+        Plate::titled("ROOM").around(
+            row(vec![
+                Selector::new(p.space.bind()).label("SPACE").node(),
+                Knob::new(p.smash.bind()).small().label("SMASH").node(),
+                Knob::new(p.sympathy.bind()).small().label("SYMPATHY").node(),
+            ])
+            .gap(gap)
+            .align(Align::Center),
+        ),
+        Plate::titled("GROOVE").around(
+            row(vec![
+                Stepper::new(p.groove.bind()).label("STYLE").width(116.0).node(),
+                Toggle::new(p.play.bind()).label("PLAY").node(),
+                Knob::new(p.swing.bind()).small().label("SWING").node(),
+                Knob::new(p.feel.bind()).small().label("FEEL").node(),
+            ])
+            .gap(gap)
+            .align(Align::Center),
+        ),
+        Plate::titled("TRACK").around(
+            row(vec![Knob::new(p.tracker.bind()).small().label("SENS").node()])
+                .gap(gap)
+                .align(Align::Center),
+        ),
+    ])
+    .gap(theme.space(1))
+    .align(Align::Center);
+
     let page = |ks: &[usize]| -> FaceNode {
         column(
             ks.chunks(ROW)
@@ -136,7 +232,7 @@ pub fn face(p: &TimberParams) -> Face {
     .gap(theme.space(1))
     .align(Align::Stretch);
 
-    let body = column(vec![header, strips])
+    let body = column(vec![header, studio, strips])
         .gap(theme.space(2))
         .align(Align::Stretch);
     let panel = Panel {

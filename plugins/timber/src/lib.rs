@@ -7,10 +7,10 @@
 //!
 //! ```text
 //! lib.rs        ← you are here: the crate's map and its export
-//! params.rs     every knob (MODEL, MICS, BUS, and the 10 piece strips)
+//! params.rs     every knob (MODEL, MICS, KIT, ROOM, GROOVE, TRACK, 10 piece strips)
 //! presets.rs    eight factory kits (acoustic, booth, 808, 909, rock, jazz, hybrid)
-//! plugin.rs     `impl Plugin for Timber`: MIDI/GM/SD3 notes & controllers → DrumKit
-//! editor/       the face: amber on obsidian, MODEL + MICS + SHELLS / METAL strips
+//! plugin.rs     `impl Plugin for Timber`: notes, pressure, groove, tracker, stems
+//! editor/       the face: amber on obsidian, kit screen + decks + strip pages
 //! tests/        shared stave checks, face checks, expression, and properties
 //! ```
 
@@ -21,8 +21,8 @@ mod presets;
 
 pub use drumcore as engine;
 pub use editor::STRIP_PAGES;
-pub use params::{PieceParams, TimberParams, STRIP_NAMES};
-pub use plugin::{Timber, TimberTaps};
+pub use params::{PieceParams, TimberParams, GROOVE_MODES, ROOM_SPACES, STRIP_NAMES};
+pub use plugin::{Timber, TimberTaps, MULTI_OUT, STEMS, TRIGGER_IN};
 
 // The class ids are FOREVER (saved sessions key on them); pinned in
 // conformance/tests/identity.rs.

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use stave::prelude::*;
 use stave::{ExpressionEvent, ExpressionKind, NoteExpressionKind, NoteRef};
 use stave_test::PluginHarness;
-use stave_timber_vst3::{Timber, TimberParams};
+use stave_timber_vst3::{Timber, TimberParams, MULTI_OUT, TRIGGER_IN};
 
 const FS: f32 = 48_000.0;
 const BLOCK: usize = 256;
@@ -137,6 +137,10 @@ impl Score {
 }
 
 fn harness_for_preset(preset_name: &str, overrides: &[(&str, f64)]) -> PluginHarness<Timber> {
+    harness_for_preset_on(preset_name, overrides, MULTI_OUT)
+}
+
+fn harness_for_preset_on(preset_name: &str, overrides: &[(&str, f64)], layout: Layout) -> PluginHarness<Timber> {
     let defaults = TimberParams::default();
     let presets = Timber::presets(&defaults);
     let preset = presets
@@ -152,7 +156,8 @@ fn harness_for_preset(preset_name: &str, overrides: &[(&str, f64)]) -> PluginHar
     let table = probe.params();
     let mut b = PluginHarness::<Timber>::builder()
         .sample_rate(FS)
-        .block_size(BLOCK);
+        .block_size(BLOCK)
+        .layout(layout);
     for (id, plain) in &preset.values {
         for i in 0..table.count() {
             if let Some(p) = table.by_index(i) {
@@ -167,6 +172,38 @@ fn harness_for_preset(preset_name: &str, overrides: &[(&str, f64)]) -> PluginHar
         b = b.set(name, val);
     }
     b.build()
+}
+
+/// Render `frames` frames block by block, delivering EVERY event (notes, per-note
+/// expression, CC, pitch bend, aftertouch) at its frame. (`PluginHarness::run`
+/// schedules note events only.) `input`, when given, is fed to the Trigger sidechain.
+fn render(h: &mut PluginHarness<Timber>, frames: usize, evs: &[Event], input: Option<&[f32]>) -> Vec<Vec<f32>> {
+    let mut out = vec![Vec::with_capacity(frames + BLOCK), Vec::with_capacity(frames + BLOCK)];
+    let mut next = 0usize;
+    let mut start = 0usize;
+    while start < frames {
+        let mut block_evs = Vec::new();
+        while next < evs.len() && evs[next].frame < start + BLOCK {
+            let mut e = evs[next];
+            e.frame = e.frame.saturating_sub(start);
+            block_evs.push(e);
+            next += 1;
+        }
+        if let Some(src) = input {
+            for c in 0..2 {
+                let buf = h.aux_mut(0, c);
+                for (i, s) in buf.iter_mut().enumerate() {
+                    *s = src.get(start + i).copied().unwrap_or(0.0);
+                }
+            }
+        }
+        h.process(&block_evs);
+        let n = BLOCK.min(frames - start);
+        out[0].extend_from_slice(&h.outputs()[0][..n]);
+        out[1].extend_from_slice(&h.outputs()[1][..n]);
+        start += BLOCK;
+    }
+    out
 }
 
 fn normalize_and_write(path: &PathBuf, out: &[Vec<f32>], target_peak_db: f32) -> (f32, f32) {
@@ -529,7 +566,7 @@ fn render_modeling_tiers_showcase(path: &PathBuf) -> (f32, f32) {
     for (idx, cfg) in tiers.iter().enumerate() {
         let mut h = harness_for_preset("STUDIO MAPLE", cfg);
         let dur = if idx == 3 { bar_frames + 48_000 } else { bar_frames };
-        let out = h.run(dur, &evs);
+        let out = render(&mut h, dur, &evs, None);
         full_l.extend_from_slice(&out[0]);
         full_r.extend_from_slice(&out[1]);
     }
@@ -537,6 +574,154 @@ fn render_modeling_tiers_showcase(path: &PathBuf) -> (f32, f32) {
 }
 
 type LoopCase = (PluginHarness<Timber>, f64, f64, Score);
+
+fn concat(parts: Vec<Vec<Vec<f32>>>) -> Vec<Vec<f32>> {
+    let mut l = Vec::new();
+    let mut r = Vec::new();
+    for p in parts {
+        l.extend_from_slice(&p[0]);
+        r.extend_from_slice(&p[1]);
+    }
+    vec![l, r]
+}
+
+fn bars(bpm: f64, n: f64) -> usize {
+    (n * 4.0 * 60.0 / bpm * f64::from(FS)).round() as usize
+}
+
+type Render = (f32, f32, f32);
+type TourStop = (&'static str, f64, f64, &'static [(&'static str, f64)]);
+type RenderFn = fn(&PathBuf) -> Render;
+
+/// Render 09: Built-in groove engine tour: no MIDI at all, PLAY on. Pocket (Studio Maple),
+/// Rock (Big Rock Room in the concrete chamber), Jazz (Jazz Open Kit, swung),
+/// Break (Dry Tight Booth): 4 bars each at each style's own tempo, bar-4 fills.
+fn render_groove_tour(path: &PathBuf) -> Render {
+    let tour: [TourStop; 4] = [
+        ("STUDIO MAPLE", 0.0, 96.0, &[("swing", 0.18), ("feel", 0.7)]),
+        ("BIG ROCK ROOM", 4.0, 94.0, &[("feel", 0.6)]),
+        ("JAZZ OPEN KIT", 5.0, 124.0, &[("swing", 0.75), ("feel", 0.8)]),
+        ("DRY TIGHT BOOTH", 1.0, 162.0, &[("swing", 0.05)]),
+    ];
+    let mut parts = Vec::new();
+    for (preset, style, bpm, extra) in tour {
+        let mut set: Vec<(&str, f64)> = vec![("groove", style), ("play", 1.0)];
+        set.extend_from_slice(extra);
+        let mut h = harness_for_preset(preset, &set);
+        parts.push(render(&mut h, bars(bpm, 4.0), &[], None));
+    }
+    let out = concat(parts);
+    let secs = out[0].len() as f32 / FS;
+    let (pk, rms) = normalize_and_write(path, &out, -1.0);
+    (secs, pk, rms)
+}
+
+/// Render 10: Pressure physics: a held snare under rising per-note MPE pressure (bounce rate
+/// accelerates into a press roll), then a crash swell under channel aftertouch.
+fn render_pressure_rolls(path: &PathBuf) -> Render {
+    let mut h = harness_for_preset("STUDIO MAPLE", &[("room", 0.35)]);
+    let mut evs = vec![Event::note(0, NoteEvent::on(38, 0.75).with_id(1))];
+    for i in 0..60 {
+        let t = i as f64 / 60.0;
+        let p = if t < 0.7 { 0.15 + 0.8 * (t / 0.7) } else { 0.95 - 0.65 * ((t - 0.7) / 0.3) };
+        let f = (t * 3.0 * f64::from(FS)) as usize;
+        evs.push(Event::note_expression(f.max(1), NoteRef::id(1), NoteExpressionKind::Pressure, p as f32));
+    }
+    let off = (3.0 * FS) as usize;
+    evs.push(Event::note(off, NoteEvent::off(38, 0.0).with_id(1)));
+    let c0 = (3.5 * FS) as usize;
+    evs.push(Event::note(c0, NoteEvent::on(49, 0.35).with_id(2)));
+    for i in 0..70 {
+        let t = i as f64 / 70.0;
+        let p = 0.12 + 0.6 * (core::f64::consts::PI * t).sin();
+        let f = c0 + 1 + (t * 3.0 * f64::from(FS)) as usize;
+        evs.push(Event::expression(f, ExpressionEvent::new(ExpressionKind::Pressure(p))));
+    }
+    evs.push(Event::expression(c0 + (3.05 * FS) as usize, ExpressionEvent::new(ExpressionKind::Pressure(0.0))));
+    evs.push(Event::note(c0 + (3.1 * FS) as usize, NoteEvent::off(49, 0.0).with_id(2)));
+    evs.sort_by_key(|e| e.frame);
+    let out = render(&mut h, (9.0 * FS) as usize, &evs, None);
+    let (pk, rms) = normalize_and_write(path, &out, -1.0);
+    (9.0, pk, rms)
+}
+
+/// A 2-bar rock beat used by the A/B renders.
+fn rock_beat() -> Score {
+    let mut s = Score::default();
+    for bar in 0..2 {
+        let b0 = bar as f64 * 4.0;
+        for q in 0..8 {
+            s.hit(b0 + q as f64 * 0.5, 42, if q % 2 == 0 { 0.8 } else { 0.55 });
+        }
+        s.hit(b0, 36, 0.95);
+        s.hit(b0 + 1.5, 36, 0.8);
+        s.hit(b0 + 2.0, 36, 0.9);
+        s.hit_pos(b0 + 1.0, 40, 0.95, 0.4);
+        s.hit_pos(b0 + 3.0, 40, 0.95, 0.4);
+    }
+    s.hit(7.0, 48, 0.85);
+    s.hit(7.33, 45, 0.88);
+    s.hit(7.66, 41, 0.92);
+    s
+}
+
+/// Render 11: Room A/B: the same beat in the concrete chamber, smash 0% then 90%.
+fn render_smash_ab(path: &PathBuf) -> Render {
+    let bpm = 92.0;
+    let evs = rock_beat().to_events(bpm);
+    let mut parts = Vec::new();
+    for smash in [0.0, 0.9] {
+        let mut h = harness_for_preset("BIG ROCK ROOM", &[("smash", smash), ("space", 2.0), ("room", 0.8)]);
+        parts.push(render(&mut h, bars(bpm, 2.0), &evs, None));
+    }
+    let out = concat(parts);
+    let secs = out[0].len() as f32 / FS;
+    let (pk, rms) = normalize_and_write(path, &out, -1.0);
+    (secs, pk, rms)
+}
+
+/// Render 12: Sympathy A/B: kick + toms with the high tom tuned onto the snare, sympathy 0%
+/// then 100%. The snare is never played: any wire buzz is sympathetic.
+fn render_sympathy_ab(path: &PathBuf) -> Render {
+    let bpm = 100.0;
+    let mut s = Score::default();
+    for bar in 0..2 {
+        let b0 = bar as f64 * 4.0;
+        s.hit(b0, 36, 0.95);
+        s.hit(b0 + 1.0, 48, 0.9);
+        s.hit(b0 + 1.5, 48, 0.8);
+        s.hit(b0 + 2.0, 36, 0.9);
+        s.hit(b0 + 2.5, 45, 0.9);
+        s.hit(b0 + 3.0, 41, 0.95);
+    }
+    let evs = s.to_events(bpm);
+    let mut parts = Vec::new();
+    for sym in [0.0, 1.0] {
+        let mut h = harness_for_preset(
+            "STUDIO MAPLE",
+            &[("sympathy", sym), ("bleed", 0.0), ("room", 0.15), ("tomhi tune", 0.7), ("snare snap", 0.85)],
+        );
+        parts.push(render(&mut h, bars(bpm, 2.0), &evs, None));
+    }
+    let out = concat(parts);
+    let secs = out[0].len() as f32 / FS;
+    let (pk, rms) = normalize_and_write(path, &out, -1.0);
+    (secs, pk, rms)
+}
+
+/// Render 13: Tracker: loop 02's dry breakbeat (rendered in memory) fed into the Trigger
+/// sidechain of a second Timber loaded with Big Rock Room. Output is ONLY the
+/// resynthesised kit.
+fn render_tracker_resynth(path: &PathBuf) -> Render {
+    let (mut src_h, bpm, beats, score) = loop_dry_tight_breakbeat();
+    let frames = ((beats * (60.0 / bpm)) * f64::from(FS)).round() as usize;
+    let src = render(&mut src_h, frames, &score.to_events(bpm), None);
+    let mono: Vec<f32> = src[0].iter().zip(&src[1]).map(|(l, r)| 0.5 * (l + r)).collect();
+    let mut h = harness_for_preset_on("BIG ROCK ROOM", &[("tracker", 0.8)], TRIGGER_IN);
+    let out = render(&mut h, frames, &[], Some(&mono));
+    let (pk, rms) = normalize_and_write(path, &out, -1.0);
+    (frames as f32 / FS, pk, rms)
+}
 
 fn main() {
     let out_dir = std::env::args()
@@ -558,7 +743,7 @@ fn main() {
     for (filename, (mut h, bpm, total_beats, score)) in loops {
         let evs = score.to_events(bpm);
         let frames = ((total_beats * (60.0 / bpm)) * f64::from(FS)).round() as usize;
-        let out = h.run(frames, &evs);
+        let out = render(&mut h, frames, &evs, None);
         let path = out_dir.join(filename);
         let (pk_db, rms_db) = normalize_and_write(&path, &out, -1.0);
         println!(
@@ -578,5 +763,16 @@ fn main() {
         pk_db,
         rms_db
     );
-    println!("Rendered 8 stereo 48 kHz 24-bit WAV loops to {}", out_dir.display());
+    let v2: [(&str, RenderFn); 5] = [
+        ("09_v2_groove_engine_tour_no_midi.wav", render_groove_tour),
+        ("10_v2_mpe_press_roll_and_cymbal_swell.wav", render_pressure_rolls),
+        ("11_v2_chamber_room_smash_ab.wav", render_smash_ab),
+        ("12_v2_sympathetic_snare_ab.wav", render_sympathy_ab),
+        ("13_v2_tracker_breakbeat_to_rock_kit.wav", render_tracker_resynth),
+    ];
+    for (filename, f) in v2 {
+        let (secs, pk_db, rms_db) = f(&out_dir.join(filename));
+        println!("{filename:46} | {secs:5.2}s | peak {pk_db:6.2} dBFS | RMS {rms_db:6.2} dBFS");
+    }
+    println!("Rendered 13 stereo 48 kHz 24-bit WAV files to {}", out_dir.display());
 }

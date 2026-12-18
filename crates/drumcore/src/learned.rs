@@ -36,7 +36,17 @@ pub struct LearnedSpec {
     pub b2: [f32; OUT_DIM],
     pub gain: f32,
     pub seed: u32,
+    /// 3-stage Causal Dilated WaveNet attack grain taps (dilations d = 1, 3, 9; receptive field = 40 samples).
+    pub wn_d1: [f32; 3],
+    pub wn_d3: [f32; 3],
+    pub wn_d9: [f32; 3],
+    pub wn_gain: f32,
+    /// 6-subframe LPC-deconvolved sub-18ms micro-attack contour (`0, 0.8, 2.0, 4.2, 7.8, 12.5, 18.0 ms`).
+    pub micro_env: [f32; 6],
 }
+
+const MICRO_TIMES_S: [f32; 7] = [0.0, 0.0008, 0.0020, 0.0042, 0.0078, 0.0125, 0.0180];
+const WN_RING: usize = 32;
 
 #[inline]
 fn softplus(x: f32) -> f32 {
@@ -70,6 +80,13 @@ pub struct NeuralResidual {
     click_phase: f32,
     click_step: f32,
     click_mul: f32,
+    wn_x: [[f32; 8]; 2],
+    wn_h1: [[f32; 16]; 2],
+    wn_h2: [[f32; WN_RING]; 2],
+    wn_pos: usize,
+    wn_age_s: f32,
+    wn_scale: f32,
+    wn_active: bool,
     stereo_width: f32,
     amount: f32,
     sample_rate: f32,
@@ -94,6 +111,13 @@ impl NeuralResidual {
             click_phase: 0.0,
             click_step: 0.05,
             click_mul: 0.95,
+            wn_x: [[0.0; 8]; 2],
+            wn_h1: [[0.0; 16]; 2],
+            wn_h2: [[0.0; WN_RING]; 2],
+            wn_pos: 0,
+            wn_age_s: 0.0,
+            wn_scale: 0.0,
+            wn_active: false,
             stereo_width: 0.35,
             amount: 1.0,
             sample_rate: 48_000.0,
@@ -137,6 +161,13 @@ impl NeuralResidual {
         self.swell_age = 0.0;
         self.click_env = 0.0;
         self.click_phase = 0.0;
+        self.wn_x = [[0.0; 8]; 2];
+        self.wn_h1 = [[0.0; 16]; 2];
+        self.wn_h2 = [[0.0; WN_RING]; 2];
+        self.wn_pos = 0;
+        self.wn_age_s = 0.0;
+        self.wn_scale = 0.0;
+        self.wn_active = false;
         self.awake = false;
         self.clock = 0;
     }
@@ -190,7 +221,81 @@ impl NeuralResidual {
         self.click_step = core::f32::consts::TAU * click_hz.min(0.42 * fs) / fs;
         self.click_mul = (-T60_LN / (0.0035 * fs)).exp();
         self.stereo_width = 0.10 + 0.75 * sigmoid(out[19]);
+        self.wn_age_s = 0.0;
+        self.wn_scale = vel_scale * self.spec.wn_gain * (0.85 + 0.35 * cond[1].clamp(0.0, 1.0));
+        self.wn_active = self.wn_scale > 1e-5;
         self.awake = true;
+    }
+
+    #[inline]
+    fn micro_envelope(&self, t_s: f32) -> f32 {
+        if t_s >= MICRO_TIMES_S[6] {
+            return 0.0;
+        }
+        let me = &self.spec.micro_env;
+        for seg in 0..6 {
+            let t0 = MICRO_TIMES_S[seg];
+            let t1 = MICRO_TIMES_S[seg + 1];
+            if t_s < t1 {
+                let u = ((t_s - t0) / (t1 - t0)).clamp(0.0, 1.0);
+                let v0 = me[seg];
+                let v1 = if seg + 1 < 6 { me[seg + 1] } else { 0.0 };
+                return v0 + u * (v1 - v0);
+            }
+        }
+        0.0
+    }
+
+    #[inline]
+    fn step_wavenet(&mut self, xl: f32, xr: f32) -> (f32, f32) {
+        if !self.wn_active {
+            return (0.0, 0.0);
+        }
+        let env_m = self.micro_envelope(self.wn_age_s);
+        self.wn_age_s += 1.0 / self.sample_rate;
+        if self.wn_age_s >= MICRO_TIMES_S[6] {
+            self.wn_active = false;
+            self.wn_x = [[0.0; 8]; 2];
+            self.wn_h1 = [[0.0; 16]; 2];
+            self.wn_h2 = [[0.0; WN_RING]; 2];
+            return (0.0, 0.0);
+        }
+
+        let p = self.wn_pos;
+        let d1 = &self.spec.wn_d1;
+        let d3 = &self.spec.wn_d3;
+        let d9 = &self.spec.wn_d9;
+        let inputs = [xl, xr];
+        let mut outs = [0.0f32; 2];
+
+        for ch in 0..2 {
+            let p8 = p & 7;
+            self.wn_x[ch][p8] = inputs[ch];
+            let u1 = inputs[ch]
+                + d1[0] * self.wn_x[ch][p.wrapping_sub(1) & 7]
+                + d1[1] * self.wn_x[ch][p.wrapping_sub(2) & 7]
+                + d1[2] * self.wn_x[ch][p.wrapping_sub(3) & 7];
+            // WaveNet gated residual activation
+            let h1 = 0.65 * (1.35 * u1).tanh() + 0.35 * u1;
+
+            let p16 = p & 15;
+            self.wn_h1[ch][p16] = h1;
+            let u2 = h1
+                + d3[0] * self.wn_h1[ch][p.wrapping_sub(3) & 15]
+                + d3[1] * self.wn_h1[ch][p.wrapping_sub(6) & 15]
+                + d3[2] * self.wn_h1[ch][p.wrapping_sub(9) & 15];
+            let h2 = 0.65 * (1.25 * u2).tanh() + 0.35 * u2;
+
+            let p32 = p & (WN_RING - 1);
+            self.wn_h2[ch][p32] = h2;
+            let u3 = h2
+                + d9[0] * self.wn_h2[ch][p.wrapping_sub(9) & (WN_RING - 1)]
+                + d9[1] * self.wn_h2[ch][p.wrapping_sub(18) & (WN_RING - 1)]
+                + d9[2] * self.wn_h2[ch][p.wrapping_sub(27) & (WN_RING - 1)];
+            outs[ch] = u3 * env_m * self.wn_scale;
+        }
+        self.wn_pos = p.wrapping_add(1);
+        (outs[0], outs[1])
     }
 
     pub fn awake(&self) -> bool {
@@ -236,14 +341,16 @@ impl NeuralResidual {
             0.0
         };
 
+        let (wn_l, wn_r) = self.step_wavenet(xl, xr);
+
         self.clock = (self.clock + 1) & 31;
-        if self.clock == 0 && total_env < 1e-6 {
+        if self.clock == 0 && total_env < 1e-6 && !self.wn_active {
             self.reset();
             return (0.0, 0.0);
         }
 
         let g = self.amount;
-        (g * (sum_l + click), g * (sum_r + click))
+        (g * (sum_l + click + wn_l), g * (sum_r + click + wn_r))
     }
 }
 
@@ -259,6 +366,11 @@ mod tests {
             b2: [-0.5; OUT_DIM],
             gain: 0.25,
             seed: 101,
+            wn_d1: [0.25, -0.1, 0.05],
+            wn_d3: [0.15, -0.2, 0.1],
+            wn_d9: [0.1, 0.05, -0.1],
+            wn_gain: 0.2,
+            micro_env: [1.0, 0.6, 0.35, 0.2, 0.1, 0.04],
         }
     }
 

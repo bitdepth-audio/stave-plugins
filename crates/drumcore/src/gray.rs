@@ -12,6 +12,9 @@
 
 use crate::prim::{Svf, Tanh1};
 
+pub const SHELL_FIR_TAPS: usize = 24;
+const FIR_RING: usize = 32; // power-of-two >= SHELL_FIR_TAPS
+
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct GraySpec {
     /// Pre-nonlinearity transient presence peak frequency, Hz, Q, and boost.
@@ -32,6 +35,8 @@ pub struct GraySpec {
     pub vel_gamma: f32,
     /// Measured velocity spectral tilt (`0..=1` brightens harder hits).
     pub vel_brightness: f32,
+    /// MLE-identified 24-tap minimum-phase shell & close-mic radiation FIR.
+    pub shell_fir: [f32; SHELL_FIR_TAPS],
 }
 
 #[derive(Clone, Debug)]
@@ -43,6 +48,8 @@ pub struct GrayStage {
     air: [Svf; 2],
     dc_x: [f32; 2],
     dc_y: [f32; 2],
+    fir_buf: [[f32; FIR_RING]; 2],
+    fir_pos: [usize; 2],
     vel_tilt: f32,
     drive_scale: f32,
     sample_rate: f32,
@@ -58,6 +65,8 @@ impl GrayStage {
             air: [Svf::default(); 2],
             dc_x: [0.0; 2],
             dc_y: [0.0; 2],
+            fir_buf: [[0.0; FIR_RING]; 2],
+            fir_pos: [0; 2],
             vel_tilt: 1.0,
             drive_scale: 1.0,
             sample_rate: 48_000.0,
@@ -104,6 +113,8 @@ impl GrayStage {
         }
         self.dc_x = [0.0; 2];
         self.dc_y = [0.0; 2];
+        self.fir_buf = [[0.0; FIR_RING]; 2];
+        self.fir_pos = [0; 2];
         self.vel_tilt = 1.0;
     }
 
@@ -133,6 +144,10 @@ impl GrayStage {
                 self.dc_x[c] = 0.0;
                 self.dc_y[c] = 0.0;
             }
+            let ring_peak = self.fir_buf[c].iter().fold(0.0f32, |m, &v| m.max(v.abs()));
+            if ring_peak < 1e-13 {
+                self.fir_buf[c] = [0.0; FIR_RING];
+            }
         }
     }
 
@@ -160,7 +175,19 @@ impl GrayStage {
         // 3. G(z): post-nonlinearity body + velocity-coupled air radiation shelf.
         let low = self.body[ch].tick(y_nl).low;
         let high = self.air[ch].tick(y_nl).high;
-        y_nl + (self.spec.body_gain - 1.0) * low + (self.spec.air_gain * self.vel_tilt - 1.0) * high
+        let y_g = y_nl + (self.spec.body_gain - 1.0) * low + (self.spec.air_gain * self.vel_tilt - 1.0) * high;
+
+        // 4. R(z): 24-tap minimum-phase shell & close-mic radiation FIR.
+        let pos = self.fir_pos[ch];
+        self.fir_buf[ch][pos] = y_g;
+        let mut acc = 0.0f32;
+        let ring = &self.fir_buf[ch];
+        let taps = &self.spec.shell_fir;
+        for i in 0..SHELL_FIR_TAPS {
+            acc += taps[i] * ring[pos.wrapping_sub(i) & (FIR_RING - 1)];
+        }
+        self.fir_pos[ch] = (pos + 1) & (FIR_RING - 1);
+        acc
     }
 
     #[inline]
@@ -187,6 +214,11 @@ mod tests {
             air_gain: 1.35,
             vel_gamma: 1.35,
             vel_brightness: 0.65,
+            shell_fir: {
+                let mut h = [0.0; SHELL_FIR_TAPS];
+                h[0] = 1.0;
+                h
+            },
         };
         let hf_rms = |vel: f32| {
             let mut g = GrayStage::new(spec);

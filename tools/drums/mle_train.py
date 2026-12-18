@@ -49,12 +49,17 @@ from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
+from scipy.linalg import solve_toeplitz
 from scipy.ndimage import binary_dilation
 from scipy.optimize import minimize
 from scipy.signal import butter, sosfilt
 import soundfile as sf
 
 FS_TARGET = 48_000.0
+SHELL_FIR_TAPS = 24
+MICRO_EDGES_S = np.array([0.0, 0.0008, 0.0020, 0.0042, 0.0078, 0.0125, 0.0180], dtype=np.float64)
+CANON_FREQS_65 = np.linspace(0.0, 24_000.0, 65, dtype=np.float64)
+CANON_FREQS_33 = np.linspace(0.0, 24_000.0, 33, dtype=np.float64)
 BAND_HZ = np.array([65.0, 145.0, 330.0, 760.0, 1750.0, 3800.0, 7800.0, 13500.0], dtype=np.float64)
 BAND_Q = np.array([1.25, 1.30, 1.35, 1.35, 1.25, 1.15, 1.05, 0.95], dtype=np.float64)
 # 12 log-spaced time frames from 0 ms to 450 ms (captures sub-ms attack through decay tail)
@@ -198,6 +203,8 @@ def measure_clip(x: np.ndarray, fs: float, orig_peak: float = 1.0) -> dict | Non
     air_e = float(np.sum(s_bt[4:, :4])) + 1e-9
     body_db = 10.0 * math.log10(body_e / air_e)
 
+    log_mag_65, deconv_psd_33, deconv_env_6 = extract_shell_and_deconv(seg, fs)
+
     return {
         "s_bt": s_bt,
         "attack_ms": attack_ms,
@@ -208,7 +215,74 @@ def measure_clip(x: np.ndarray, fs: float, orig_peak: float = 1.0) -> dict | Non
         "glide_ratio": glide_ratio,
         "body_db": body_db,
         "orig_peak": float(np.clip(orig_peak, 0.02, 1.0)),
+        "log_mag_65": log_mag_65,
+        "deconv_psd_33": deconv_psd_33,
+        "deconv_env_6": deconv_env_6,
     }
+
+
+def extract_shell_and_deconv(seg: np.ndarray, fs: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Extract:
+    1. 65-bin log-magnitude early+shell radiation spectrum (0..24 kHz canonical grid),
+    2. 33-bin power spectral density of the 10th-order Yule-Walker LPC deconvolved
+       first-18ms physical strike excitation residual e[n] = A(z) x[n],
+    3. 6-subframe sub-18ms deconvolved micro-attack RMS envelope.
+    """
+    n = len(seg)
+    # 1. Early + body radiation spectrum (first 45 ms, 512-pt FFT interpolated to 65 bins)
+    n_rad = min(n, max(64, int(0.045 * fs)))
+    rad_win = seg[:n_rad] * np.hanning(n_rad)
+    rad_mag = np.abs(np.fft.rfft(rad_win, n=512)) + 1e-7
+    rad_freqs = np.fft.rfftfreq(512, d=1.0 / fs)
+    log_mag = np.log(rad_mag)
+    log_mag = log_mag - float(np.mean(log_mag[1:]))
+    log_mag_65 = np.interp(CANON_FREQS_65, rad_freqs, log_mag, right=float(log_mag[-1]))
+
+    # 2. Yule-Walker LPC body inverse filter A(z) estimated from resonant tail (6..55 ms)
+    i_tail0 = min(n - 16, int(0.006 * fs))
+    i_tail1 = min(n, int(0.055 * fs))
+    order = 10
+    n_att = min(n, max(32, int(0.018 * fs)))
+    att_seg = seg[:n_att]
+    a_poly = np.zeros(order + 1, dtype=np.float64)
+    a_poly[0] = 1.0
+    if (i_tail1 - i_tail0) > order + 16:
+        tail = seg[i_tail0:i_tail1] * np.hanning(i_tail1 - i_tail0)
+        r = np.array(
+            [float(np.dot(tail[: len(tail) - k], tail[k:])) for k in range(order + 1)],
+            dtype=np.float64,
+        )
+        if r[0] > 1e-9:
+            r_norm = r / r[0]
+            r_norm[0] += 1e-3  # Tikhonov ridge guarantees stable inverse filter
+            try:
+                a_lags = solve_toeplitz(r_norm[:order], r_norm[1 : order + 1])
+                a_poly[1:] = -np.clip(a_lags, -1.5, 1.5)
+            except Exception:
+                pass
+
+    # Causal FIR filtering e[n] = sum_{k=0..10} a_poly[k] * att_seg[n - k]
+    exc = np.convolve(att_seg, a_poly, mode="full")[:n_att]
+    exc_rms = math.sqrt(float(np.mean(exc * exc)) + 1e-12)
+    exc_norm = exc / exc_rms
+
+    # Deconvolved excitation PSD interpolated to 33 canonical bins (0..24 kHz)
+    exc_psd = (np.abs(np.fft.rfft(exc_norm * np.hanning(len(exc_norm)), n=256)) ** 2) + 1e-6
+    exc_psd = exc_psd / max(float(np.mean(exc_psd)), 1e-9)
+    exc_freqs = np.fft.rfftfreq(256, d=1.0 / fs)
+    deconv_psd_33 = np.interp(CANON_FREQS_33, exc_freqs, exc_psd, right=float(exc_psd[-1]))
+
+    # 6-subframe sub-18ms deconvolved micro-attack envelope
+    m_idx = np.clip((MICRO_EDGES_S * fs).astype(int), 0, len(exc_norm))
+    env_6 = np.zeros(6, dtype=np.float64)
+    for t in range(6):
+        j0, j1 = m_idx[t], m_idx[t + 1]
+        if j1 > j0:
+            env_6[t] = math.sqrt(float(np.mean(exc[j0:j1] ** 2)) + 1e-12)
+        else:
+            env_6[t] = 1e-4
+    env_6 = env_6 / max(float(np.max(env_6)), 1e-6)
+    return log_mag_65, deconv_psd_33, env_6
 
 
 def classify_filename(path: str) -> tuple[str | None, bool]:
@@ -500,6 +574,14 @@ def load_all_drum_samples() -> tuple[dict[str, list[dict]], dict[str, int]]:
                     "is_elec": is_elec,
                     "split": split,
                 }
+                # Stratified 1-in-8 deconvolution extraction on Rudiment v2 clips (~1,068 clips)
+                if ((c0 + k) % 8) == 0:
+                    seg_r = trim_and_align(batch[k].astype(np.float64), fs_rud)
+                    if seg_r is not None:
+                        lm65, dp33, de6 = extract_shell_and_deconv(seg_r, fs_rud)
+                        m["log_mag_65"] = lm65
+                        m["deconv_psd_33"] = dp33
+                        m["deconv_env_6"] = de6
                 corpus[piece].append(m)
                 source_counts["rudiment_v2_ableton_mars"] += 1
 
@@ -658,6 +740,7 @@ def fit_gray_box_mle(
     th = res.x
 
     elec_share = float(np.mean(is_elecs))
+    shell_fir = fit_shell_radiation_fir(piece, train_items)
     gb_params = {
         "pre_hz": round(float(math.exp(th[0])), 1),
         "pre_q": 1.15,
@@ -670,10 +753,123 @@ def fit_gray_box_mle(
         "air_gain": round(float(th[3]), 4),
         "vel_gamma": round(float(th[4]), 4),
         "vel_brightness": round(float(th[5]), 4),
+        "shell_fir": shell_fir,
     }
     s_wb_gb_train = gray_transfer(th, vels)
     s_wb_gb_hold = gray_transfer(th, vels_hold)
     return gb_params, s_wb_gb_train, s_wb_gb_hold
+
+
+def fit_shell_radiation_fir(piece: str, train_items: list[dict]) -> list[float]:
+    """Identify a 24-tap causal MINIMUM-PHASE shell & close-mic radiation FIR
+    via Kolmogorov Hilbert real-cepstrum reconstruction on the detrended corpus
+    spectral residual. Minimum-phase guarantees zero pre-ringing on transients
+    and L2=1.0 preserves broad-band energy calibration.
+    """
+    specs = [x["log_mag_65"] for x in train_items if "log_mag_65" in x]
+    if not specs:
+        h = np.zeros(SHELL_FIR_TAPS, dtype=np.float64)
+        h[0] = 1.0
+        return h.tolist()
+
+    med_log_mag = np.median(np.stack(specs, axis=0), axis=0)  # (65,)
+    # Detrend macro quadratic log-frequency tilt (already modeled by White+Gray IIR shelves)
+    # so the 24-tap FIR focuses purely on shell cavity, port, proximity, and close-mic comb coloration!
+    log_f = np.log(np.maximum(CANON_FREQS_65, 45.0))
+    poly = np.polyval(np.polyfit(log_f[1:], med_log_mag[1:], 2), log_f)
+    residual_log_mag = np.clip(med_log_mag - poly, -0.52, 0.52)  # +/- 4.5 dB micro-resonance cap
+    residual_log_mag[0] = 0.0  # unity DC
+
+    # Interpolate onto 257-bin FFT grid (N=512) for alias-free cepstral Hilbert transform
+    n_fft = 512
+    f_dense = np.linspace(0.0, 24_000.0, n_fft // 2 + 1)
+    log_mag_dense = np.interp(f_dense, CANON_FREQS_65, residual_log_mag)
+
+    cep = np.fft.irfft(log_mag_dense, n=n_fft)
+    min_phase_cep = np.zeros_like(cep)
+    min_phase_cep[0] = cep[0]
+    min_phase_cep[1 : n_fft // 2] = 2.0 * cep[1 : n_fft // 2]
+    min_phase_cep[n_fft // 2] = cep[n_fft // 2]
+
+    H_min = np.exp(np.fft.rfft(min_phase_cep))
+    h_full = np.fft.irfft(H_min, n=n_fft)[:SHELL_FIR_TAPS]
+
+    # Smooth half-cosine taper over final 8 taps so truncation at 24 taps has zero spectral ripple
+    taper = np.ones(SHELL_FIR_TAPS, dtype=np.float64)
+    tail_n = 8
+    taper[-tail_n:] = 0.5 * (1.0 + np.cos(np.pi * np.arange(1, tail_n + 1) / (tail_n + 1)))
+    h = h_full * taper
+    if h[0] < 0.0:
+        h = -h
+    norm = math.sqrt(float(np.sum(h * h)))
+    if norm < 1e-6:
+        h = np.zeros(SHELL_FIR_TAPS, dtype=np.float64)
+        h[0] = 1.0
+    else:
+        h = h / norm
+    return [round(float(v), 5) for v in h]
+
+
+def fit_deconv_wavenet_mle(piece: str, train_items: list[dict]) -> dict:
+    """Fit a 3-stage Causal Dilated WaveNet Micro-Grain Exciter (dilations d = 1, 3, 9,
+    receptive field = 40 samples at 48 kHz) + 6-subframe sub-18ms deconvolved micro-attack
+    envelope by Whittle / Itakura-Saito spectral MLE on the LPC-deconvolved strike
+    excitation residuals e[n]!
+    """
+    psds = [x["deconv_psd_33"] for x in train_items if "deconv_psd_33" in x]
+    envs = [x["deconv_env_6"] for x in train_items if "deconv_env_6" in x]
+    if not psds or not envs:
+        return {
+            "wn_d1": [0.0, 0.0, 0.0],
+            "wn_d3": [0.0, 0.0, 0.0],
+            "wn_d9": [0.0, 0.0, 0.0],
+            "wn_gain": 0.25,
+            "micro_env": [1.0, 0.65, 0.38, 0.20, 0.09, 0.03],
+        }
+
+    target_psd = np.median(np.stack(psds, axis=0), axis=0)  # (33,)
+    target_psd = np.maximum(target_psd / max(float(np.mean(target_psd)), 1e-8), 1e-3)
+    med_env = np.median(np.stack(envs, axis=0), axis=0)
+    med_env = np.clip(med_env / max(float(np.max(med_env)), 1e-6), 0.01, 1.0)
+
+    omega = np.pi * CANON_FREQS_33 / 24_000.0  # [0..pi] at 48 kHz
+    k_idx = np.array([1.0, 2.0, 3.0], dtype=np.float64)
+    exp_d1 = np.exp(-1j * omega[:, None] * (1.0 * k_idx[None, :]))
+    exp_d3 = np.exp(-1j * omega[:, None] * (3.0 * k_idx[None, :]))
+    exp_d9 = np.exp(-1j * omega[:, None] * (9.0 * k_idx[None, :]))
+
+    def model_psd(theta: np.ndarray) -> np.ndarray:
+        w1, w3, w9 = theta[:3], theta[3:6], theta[6:9]
+        h1 = 1.0 + exp_d1 @ w1
+        h3 = 1.0 + exp_d3 @ w3
+        h9 = 1.0 + exp_d9 @ w9
+        p = (np.abs(h1) ** 2) * (np.abs(h3) ** 2) * (np.abs(h9) ** 2) + 1e-4
+        return p / float(np.mean(p))
+
+    def whittle_loss(theta: np.ndarray) -> float:
+        p_hat = model_psd(theta)
+        ratio = target_psd / p_hat
+        # Whittle / Itakura-Saito spectral NLL + L2 minimum-norm damping prior
+        return float(np.mean(ratio - np.log(ratio) - 1.0)) + 0.015 * float(np.sum(theta * theta))
+
+    x0 = np.zeros(9, dtype=np.float64)
+    bounds = [(-0.65, 0.65)] * 9
+    res = minimize(whittle_loss, x0, method="L-BFGS-B", bounds=bounds, options={"maxiter": 120})
+    th = res.x
+    # Compute energy normalization so dilated WaveNet unit-variance white excitation stays unity RMS
+    impulse = np.array([1.0, th[0], th[1], th[2]], dtype=np.float64)
+    g1 = np.sum(impulse ** 2)
+    g3 = 1.0 + float(np.sum(th[3:6] ** 2))
+    g9 = 1.0 + float(np.sum(th[6:9] ** 2))
+    rms_norm = 1.0 / math.sqrt(max(g1 * g3 * g9, 0.1))
+
+    return {
+        "wn_d1": [round(float(v), 5) for v in th[:3]],
+        "wn_d3": [round(float(v), 5) for v in th[3:6]],
+        "wn_d9": [round(float(v), 5) for v in th[6:9]],
+        "wn_gain": round(float(0.34 * rms_norm), 5),
+        "micro_env": [round(float(v), 5) for v in med_env],
+    }
 
 
 def fit_black_box_neural_mle(
@@ -887,6 +1083,8 @@ def fit_black_box_neural_mle(
         "train_nll_white_gray_black": round(itakura_saito_nll(st_train_full, s_tot_tr), 4),
     }
 
+    wn_spec = fit_deconv_wavenet_mle(piece, train_items)
+
     bb_spec = {
         "w1": np.round(w1, 5).tolist(),
         "b1": np.round(b1, 5).tolist(),
@@ -894,6 +1092,11 @@ def fit_black_box_neural_mle(
         "b2": np.round(b2, 5).tolist(),
         "gain": round(float(best_g), 4),
         "seed": int(0x7100 + PIECES.index(piece) * 97),
+        "wn_d1": wn_spec["wn_d1"],
+        "wn_d3": wn_spec["wn_d3"],
+        "wn_d9": wn_spec["wn_d9"],
+        "wn_gain": wn_spec["wn_gain"],
+        "micro_env": wn_spec["micro_env"],
     }
     return bb_spec, metrics
 
@@ -942,6 +1145,8 @@ def emit_rust_fitted(out_path: Path, results: dict, source_counts: dict[str, int
         f"//! Generated deterministically by `tools/drums/mle_train.py` from {total_clips}",
         "//! local drum & percussion reference recordings (measured strictly offline;",
         "//! zero copyrighted audio waveforms are embedded or shipped).",
+        "",
+        "#![allow(clippy::approx_constant)] // fitted weights, not constants",
         "",
         "use crate::gray::GraySpec;",
         "use crate::learned::{LearnedSpec, BANDS};",
@@ -1006,6 +1211,12 @@ def emit_rust_fitted(out_path: Path, results: dict, source_counts: dict[str, int
         b2_str = "[" + ", ".join(fmt_f32(x) for x in bb["b2"]) + "]"
         bp_str = "[" + ", ".join(fmt_f32(x) for x in cr["band_profile"]) + "]"
 
+        shell_str = "[" + ", ".join(fmt_f32(x) for x in gb["shell_fir"]) + "]"
+        wn_d1_str = "[" + ", ".join(fmt_f32(x) for x in bb["wn_d1"]) + "]"
+        wn_d3_str = "[" + ", ".join(fmt_f32(x) for x in bb["wn_d3"]) + "]"
+        wn_d9_str = "[" + ", ".join(fmt_f32(x) for x in bb["wn_d9"]) + "]"
+        menv_str = "[" + ", ".join(fmt_f32(x) for x in bb["micro_env"]) + "]"
+
         lines.append(f"pub const {const_name}: FittedModel = FittedModel {{")
         lines.append("    white: WhitePrior {")
         lines.append(f"        f0_hz: {fmt_f32(wb['f0_hz'])},")
@@ -1013,7 +1224,7 @@ def emit_rust_fitted(out_path: Path, results: dict, source_counts: dict[str, int
         lines.append(f"        damping: {fmt_f32(wb['damping'])},")
         lines.append(f"        radiation: {fmt_f32(wb['radiation'])},")
         lines.append(f"        glide_max: {fmt_f32(wb['glide_max'])},")
-        lines.append(f"        contact_tau_s: {wb['contact_tau_s']:.6f},")
+        lines.append(f"        contact_tau_s: {fmt_f32(wb['contact_tau_s'])},")
         lines.append("    },")
         lines.append("    gray: GraySpec {")
         lines.append(f"        pre_hz: {fmt_f32(gb['pre_hz'])},")
@@ -1027,6 +1238,7 @@ def emit_rust_fitted(out_path: Path, results: dict, source_counts: dict[str, int
         lines.append(f"        air_gain: {fmt_f32(gb['air_gain'])},")
         lines.append(f"        vel_gamma: {fmt_f32(gb['vel_gamma'])},")
         lines.append(f"        vel_brightness: {fmt_f32(gb['vel_brightness'])},")
+        lines.append(f"        shell_fir: {shell_str},")
         lines.append("    },")
         lines.append("    black: LearnedSpec {")
         lines.append(f"        w1: [\n            {w1_rows},\n        ],")
@@ -1035,6 +1247,11 @@ def emit_rust_fitted(out_path: Path, results: dict, source_counts: dict[str, int
         lines.append(f"        b2: {b2_str},")
         lines.append(f"        gain: {fmt_f32(bb['gain'])},")
         lines.append(f"        seed: {bb['seed']},")
+        lines.append(f"        wn_d1: {wn_d1_str},")
+        lines.append(f"        wn_d3: {wn_d3_str},")
+        lines.append(f"        wn_d9: {wn_d9_str},")
+        lines.append(f"        wn_gain: {fmt_f32(bb['wn_gain'])},")
+        lines.append(f"        micro_env: {menv_str},")
         lines.append("    },")
         lines.append("    criteria: PieceCriteria {")
         lines.append(f"        sample_count: {cr['sample_count']},")

@@ -1119,6 +1119,7 @@ dependencies = [
  "stave-host",
  "stave-measure",
  "stave-test",
+ "stave-wav",
 ]
 
 [[package]]

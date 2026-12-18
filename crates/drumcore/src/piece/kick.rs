@@ -75,6 +75,11 @@ impl Kick {
             clock: 0,
         }
     }
+
+    #[inline]
+    pub fn fundamental_hz(&self) -> f32 {
+        fitted::KICK.white.f0_hz * self.voicing.tune
+    }
 }
 
 impl Piece for Kick {

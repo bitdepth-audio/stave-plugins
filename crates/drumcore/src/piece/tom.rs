@@ -89,6 +89,11 @@ impl Tom {
             clock: 0,
         }
     }
+
+    #[inline]
+    pub fn fundamental_hz(&self) -> f32 {
+        self.size.model().white.f0_hz * self.voicing.tune
+    }
 }
 
 impl Piece for Tom {

@@ -1,11 +1,35 @@
-//! Timber's typed parameter table. Ids are FOREVER: globals are 1..=13;
-//! piece `k` (`PieceId::ALL[k]`) owns `100 + 10·k + 1..=5` (`level`, `tune`,
-//! `decay`, `snap`, `pan`).
+//! Timber's typed parameter table. Ids are FOREVER:
+//! - Original v1 globals: `1..=13`
+//! - Timber v2 studio room smash, room profile, physical sympathy, built-in
+//!   groove engine (+ `play` at 21), and sidechain audio-to-drum tracker: `14..=21`
+//! - Piece `k` (`PieceId::ALL[k]`): `100 + 10·k + 1..=5` (`level`, `tune`,
+//!   `decay`, `snap`, `pan`).
 
 use drumcore::PieceId;
+use stave::param_enum;
 use stave::prelude::*;
 
 pub const COUNT: usize = PieceId::COUNT;
+
+param_enum! {
+    /// Physical tracking room acoustic architecture (`TightBooth`, `HardwoodStudio`, `ConcreteChamber`).
+    pub const ROOM_SPACES: RoomSpace = ["Booth", "Studio", "Chamber"];
+}
+
+param_enum! {
+    /// Built-in 4-bar studio groove & bar-4 fill selector (`Midi` = external MIDI / sidechain only).
+    pub const GROOVE_MODES: GrooveMode = [
+        "Pocket",
+        "Break",
+        "808",
+        "909",
+        "Rock",
+        "Jazz",
+        "Linear",
+        "Metal",
+        "Midi",
+    ];
+}
 
 #[derive(Params)]
 pub struct PieceParams {
@@ -51,7 +75,10 @@ impl PieceParams {
                 .smooth(Smooth::Off),
             tune: FloatParam::new(ParamId(base + 2), tune, Range::linear(-12.0, 12.0))
                 .default(0.0)
-                .unit(Unit::Custom { label: "st", decimals: 1 })
+                .unit(Unit::Custom {
+                    label: "st",
+                    decimals: 1,
+                })
                 .group(group)
                 .smooth(Smooth::Off),
             decay: FloatParam::new(ParamId(base + 3), decay, Range::linear(0.15, 2.5))
@@ -81,9 +108,9 @@ pub struct TimberParams {
     pub bypass: BoolParam,
     /// White-box morph: 0% physical bodies ↔ 100% analogue drum circuits.
     pub circuit: FloatParam,
-    /// Gray-box Wiener–Hammerstein transient drive & harmonic compression.
+    /// Gray-box Wiener–Hammerstein transient drive, compression & shell FIR presence.
     pub punch: FloatParam,
-    /// Black-box MLE neural transient & spectral residual amount.
+    /// Black-box MLE neural residual + deconvolved causal WaveNet attack grain.
     pub neural: FloatParam,
     /// Close-mic bus level.
     pub close: FloatParam,
@@ -91,16 +118,33 @@ pub struct TimberParams {
     pub overhead: FloatParam,
     /// Studio room FDN mic level.
     pub room: FloatParam,
-    /// Studio room size / decay (0.22 s .. 2.2 s).
+    /// Studio room size / decay (0.20 s .. 2.2 s).
     pub size: FloatParam,
     /// Inter-mic close bleed amount.
     pub bleed: FloatParam,
     /// Continuous hi-hat pedal closure (0% wide open .. 100% foot tight).
     pub pedal: FloatParam,
-    /// Per-hit human strike position & force scatter.
+    /// Per-hit human strike position, two-hand stick alternation & force scatter.
     pub variation: FloatParam,
     /// Master studio spectral tilt (-1 dark .. +1 bright).
     pub tone: FloatParam,
+    /// 1176 / SSL Listen-Mic 12:1 FET Room Smash parallel compressor amount.
+    pub smash: FloatParam,
+    /// Physical studio room architecture (`Booth`, `Studio`, `Chamber`).
+    pub space: EnumParam<RoomSpace>,
+    /// Tuning-sensitive physical sympathetic snare wire buzz from kick & toms.
+    pub sympathy: FloatParam,
+    /// Built-in 4-bar groove & bar-4 fill player (`Midi` = off).
+    pub groove: EnumParam<GrooveMode>,
+    /// Built-in groove 16th-note swing (`0%` straight .. `100%` triplet swing).
+    pub swing: FloatParam,
+    /// Built-in groove pocket lag & ghost-note dynamic contrast.
+    pub feel: FloatParam,
+    /// Sidechain Audio-to-Drum tracker & inverse-MLE resynthesis sensitivity (`0%` = off).
+    pub tracker: FloatParam,
+    /// Built-in groove transport: runs the selected style from bar 1 (locked to the
+    /// host bar while the host plays).
+    pub play: BoolParam,
     #[param(group)]
     pub strips: [PieceParams; COUNT],
 }
@@ -169,6 +213,34 @@ impl Default for TimberParams {
                 .unit(Unit::Plain { decimals: 2 })
                 .group("Output")
                 .smooth(Smooth::Off),
+            smash: FloatParam::new(ParamId(14), "smash", Range::linear(0.0, 1.0))
+                .default(0.22)
+                .unit(Unit::Percent)
+                .group("Mics")
+                .smooth(Smooth::Off),
+            space: EnumParam::new(ParamId(15), "space", RoomSpace(1)).group("Mics"),
+            sympathy: FloatParam::new(ParamId(16), "sympathy", Range::linear(0.0, 1.0))
+                .default(0.45)
+                .unit(Unit::Percent)
+                .group("Kit")
+                .smooth(Smooth::Off),
+            groove: EnumParam::new(ParamId(17), "groove", GrooveMode(8)).group("Groove"),
+            swing: FloatParam::new(ParamId(18), "swing", Range::linear(0.0, 1.0))
+                .default(0.15)
+                .unit(Unit::Percent)
+                .group("Groove")
+                .smooth(Smooth::Off),
+            feel: FloatParam::new(ParamId(19), "feel", Range::linear(0.0, 1.0))
+                .default(0.55)
+                .unit(Unit::Percent)
+                .group("Groove")
+                .smooth(Smooth::Off),
+            tracker: FloatParam::new(ParamId(20), "tracker", Range::linear(0.0, 1.0))
+                .default(0.0)
+                .unit(Unit::Percent)
+                .group("Kit")
+                .smooth(Smooth::Off),
+            play: BoolParam::new(ParamId(21), "play", false).group("Groove"),
             strips: core::array::from_fn(PieceParams::new),
         }
     }

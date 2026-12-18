@@ -18,6 +18,14 @@ impl Delay {
         self.pos = 0;
     }
 
+    /// Zero-allocation delay tap update within the capacity allocated in `prepare`.
+    pub fn set_time(&mut self, seconds: f32, sample_rate: f32) {
+        if self.buf.len() > 1 {
+            let cap = self.buf.len();
+            self.len = ((seconds * sample_rate).round() as usize).clamp(1, cap - 1);
+        }
+    }
+
     pub fn reset(&mut self) {
         self.buf.fill(0.0);
         self.pos = 0;

@@ -26,6 +26,7 @@ pub struct Snare {
     neural: NeuralResidual,
     voicing: Voicing,
     wire_fb: f32,
+    symp_drive: f32,
     sample_rate: f32,
     clock: u32,
 }
@@ -89,11 +90,26 @@ impl Snare {
             neural: NeuralResidual::new(fitted::SNARE.black),
             voicing: Voicing::default(),
             wire_fb: 0.0,
+            symp_drive: 0.0,
             sample_rate: 48_000.0,
             clock: 0,
         };
         s.build_rim();
         s
+    }
+
+    /// Current tuned fundamental frequency, Hz (used for modal sympathetic coupling).
+    #[inline]
+    pub fn fundamental_hz(&self) -> f32 {
+        fitted::SNARE.white.f0_hz * self.voicing.tune
+    }
+
+    /// Push acoustic pressure from kick / toms against the snare's bottom resonant head.
+    #[inline]
+    pub fn push_sympathetic(&mut self, pressure: f32) {
+        if self.voicing.character > 1e-3 && self.voicing.gain > 1e-4 && pressure.abs() > 2.5e-4 {
+            self.symp_drive = pressure.clamp(-0.35, 0.35);
+        }
     }
 
     fn build_rim(&mut self) {
@@ -138,6 +154,7 @@ impl Piece for Snare {
         }
         self.circuit_env = 0.0;
         self.wire_fb = 1.0;
+        self.symp_drive = 0.0;
         self.gray.reset();
         self.neural.reset();
         self.clock = 0;
@@ -197,12 +214,14 @@ impl Piece for Snare {
         }
         let cmix = self.voicing.circuit_mix.clamp(0.0, 1.0);
         let (mut phys_l, mut phys_r) = (0.0, 0.0);
+        let symp = self.symp_drive;
+        self.symp_drive = 0.0;
         if cmix < 0.999 {
             self.head.set_loss(self.wire_fb);
-            let (hl, hr) = self.head.tick();
-            let ((wl, wr), loss) = self.wires.tick(0.5 * (hl + hr));
+            let (hl, hr) = if self.head.awake() { self.head.tick() } else { (0.0, 0.0) };
+            let ((wl, wr), loss) = self.wires.tick(0.5 * (hl + hr) + symp);
             self.wire_fb = loss;
-            let (rl, rr) = self.rim_ring.tick(0.0);
+            let (rl, rr) = if self.rim_ring.awake() { self.rim_ring.tick(0.0) } else { (0.0, 0.0) };
             phys_l = hl * 1.45 + wl * 0.78 + rl;
             phys_r = hr * 1.45 + wr * 0.78 + rr;
         }
@@ -239,6 +258,7 @@ impl Piece for Snare {
     fn awake(&self) -> bool {
         self.head.awake()
             || self.wires.awake()
+            || self.symp_drive.abs() > 2.5e-4
             || self.rim_ring.awake()
             || self.circuit_body.awake()
             || self.circuit_env > 1e-6

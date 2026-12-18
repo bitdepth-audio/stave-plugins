@@ -6,7 +6,45 @@
 //! Zero-allocation on the audio thread: delay lines allocate only in `prepare`.
 
 use crate::piece::PieceId;
-use crate::prim::{Delay, Svf};
+use crate::prim::{Delay, Svf, Tanh1};
+
+/// Physical studio tracking room architecture.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+#[repr(u8)]
+pub enum RoomProfile {
+    /// Tight wood-paneled isolation booth: fast early reflections (6.5 ms) & warm 2.9 kHz absorption.
+    TightBooth = 0,
+    /// Classic hardwood Studio A tracking room: balanced 6-tap early reflections & 5.1 kHz sheen.
+    #[default]
+    HardwoodStudio = 1,
+    /// Albini / Headley Grange stone & concrete live chamber: wide slap & 8.4 kHz stone reflections.
+    ConcreteChamber = 2,
+}
+
+impl RoomProfile {
+    pub const fn from_index(i: u32) -> Self {
+        match i {
+            0 => Self::TightBooth,
+            2 => Self::ConcreteChamber,
+            _ => Self::HardwoodStudio,
+        }
+    }
+}
+
+/// Discrete stereo stem outputs from the studio multi-mic console (`Mics::tick_buses`),
+/// ready for DAW multi-out routing alongside the summed `master` stereo mix.
+#[derive(Copy, Clone, Debug, Default)]
+pub struct KitBuses {
+    pub master: (f32, f32),
+    pub kick: (f32, f32),
+    pub snare: (f32, f32),
+    pub toms: (f32, f32),
+    pub hihat: (f32, f32),
+    pub overheads: (f32, f32),
+    pub room: (f32, f32),
+    /// Instantaneous room FET smash gain reduction (`0.0` = none .. `1.0` = heavy slam).
+    pub smash_gr: f32,
+}
 
 /// Studio mixer settings for the multi-mic stage.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -19,6 +57,10 @@ pub struct MicMix {
     pub room: f32,
     /// Room size / decay (`0.0` = tight booth 0.22 s .. `1.0` = live hall 2.1 s).
     pub room_size: f32,
+    /// Room acoustic profile (`TightBooth`, `HardwoodStudio`, `ConcreteChamber`).
+    pub room_profile: RoomProfile,
+    /// FET / SSL Listen-Mic Room Smash parallel blend (`0.0` = uncompressed, `1.0` = 12:1 slam).
+    pub smash: f32,
     /// Inter-mic close bleed amount (`0.0` = isolated studio pads, `1.0` = live kit bleed).
     pub bleed: f32,
     /// Overhead polarity (`false` = normal, `true` = inverted).
@@ -32,6 +74,8 @@ impl Default for MicMix {
             overhead: 0.48,
             room: 0.24,
             room_size: 0.38,
+            room_profile: RoomProfile::HardwoodStudio,
+            smash: 0.22,
             bleed: 0.35,
             oh_invert: false,
         }
@@ -56,15 +100,25 @@ const OH_DELAY_S: [(f32, f32); PieceId::COUNT] = [
 /// Physical weight of each piece in the overhead pair (cymbals project more upward).
 const OH_SEND: [f32; PieceId::COUNT] = [0.42, 0.68, 0.62, 0.58, 0.62, 0.64, 0.92, 0.96, 1.0, 0.72];
 
-/// 4-line Householder FDN stereo studio room + early-reflection pre-delay.
+/// 4-line Householder FDN stereo studio room + profile-dependent early-reflection taps
+/// + 1176/SSL Listen-Mic FET Smash Compressor.
 #[derive(Clone, Debug, Default)]
 struct StudioRoom {
     pre_l: Delay,
     pre_r: Delay,
+    er_l: Delay,
+    er_r: Delay,
     lines: [Delay; 4],
     damp: [f32; 4],
     fb: f32,
     damp_coef: f32,
+    er_gain: f32,
+    profile: RoomProfile,
+    smash_env: f32,
+    smash_att: f32,
+    smash_rel: f32,
+    smash_sat: [Tanh1; 2],
+    last_gr: f32,
     sample_rate: f32,
     active_energy: f32,
 }
@@ -74,45 +128,78 @@ const FDN_TIMES_S: [f32; 4] = [0.0233, 0.0311, 0.0397, 0.0487];
 impl StudioRoom {
     fn prepare(&mut self, sample_rate: f32) {
         self.sample_rate = sample_rate.max(8_000.0);
-        self.pre_l.prepare(0.0115, 0.025, self.sample_rate);
-        self.pre_r.prepare(0.0148, 0.025, self.sample_rate);
+        self.pre_l.prepare(0.0115, 0.030, self.sample_rate);
+        self.pre_r.prepare(0.0148, 0.030, self.sample_rate);
+        self.er_l.prepare(0.0072, 0.022, self.sample_rate);
+        self.er_r.prepare(0.0094, 0.022, self.sample_rate);
         for (i, d) in self.lines.iter_mut().enumerate() {
             d.prepare(FDN_TIMES_S[i], 0.065, self.sample_rate);
         }
-        self.damp_coef = 1.0 - (-core::f32::consts::TAU * 4_600.0 / self.sample_rate).exp();
-        self.set_size(0.38);
+        // Fast 0.35 ms FET attack, 48 ms release
+        self.smash_att = 1.0 - (-1.0 / (0.00035 * self.sample_rate)).exp();
+        self.smash_rel = 1.0 - (-1.0 / (0.048 * self.sample_rate)).exp();
+        self.apply_profile(RoomProfile::HardwoodStudio, 0.38);
         self.reset();
     }
 
-    fn set_size(&mut self, size: f32) {
-        let t60 = 0.22 * (2.2 / 0.22_f32).powf(size.clamp(0.0, 1.0));
-        // Mean delay is 0.0357 s -> per-loop feedback g = 10^(-3 * T_mean / T60)
-        self.fb = (-6.907_755 * 0.0357 / t60).exp().min(0.965);
+    fn apply_profile(&mut self, profile: RoomProfile, size: f32) {
+        self.profile = profile;
+        let (pre_ls, pre_rs, er_ls, er_rs, damp_hz, size_scale, er_g): (
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+        ) = match profile {
+            RoomProfile::TightBooth => (0.0058, 0.0074, 0.0034, 0.0046, 2_950.0, 0.52, 0.36),
+            RoomProfile::HardwoodStudio => (0.0115, 0.0148, 0.0072, 0.0094, 5_100.0, 1.00, 0.28),
+            RoomProfile::ConcreteChamber => (0.0168, 0.0219, 0.0108, 0.0139, 8_400.0, 1.38, 0.34),
+        };
+        self.pre_l.set_time(pre_ls, self.sample_rate);
+        self.pre_r.set_time(pre_rs, self.sample_rate);
+        self.er_l.set_time(er_ls, self.sample_rate);
+        self.er_r.set_time(er_rs, self.sample_rate);
+        self.damp_coef =
+            1.0 - (-core::f32::consts::TAU * damp_hz.min(0.44 * self.sample_rate) / self.sample_rate).exp();
+        self.er_gain = er_g;
+        let t60 = (0.20 * (2.2 / 0.20_f32).powf(size.clamp(0.0, 1.0))) * size_scale;
+        self.fb = (-6.907_755 * 0.0357 / t60.max(0.09)).exp().min(0.972);
     }
 
     fn reset(&mut self) {
         self.pre_l.reset();
         self.pre_r.reset();
+        self.er_l.reset();
+        self.er_r.reset();
         for d in &mut self.lines {
             d.reset();
         }
         self.damp = [0.0; 4];
+        self.smash_env = 0.0;
+        for s in &mut self.smash_sat {
+            s.reset();
+        }
+        self.last_gr = 0.0;
         self.active_energy = 0.0;
     }
 
     #[inline]
-    fn tick(&mut self, in_l: f32, in_r: f32) -> (f32, f32) {
+    fn tick(&mut self, in_l: f32, in_r: f32, smash: f32) -> ((f32, f32), f32) {
         let in_e = in_l.abs() + in_r.abs();
         if in_e < 1e-9 && self.active_energy < 1e-8 {
-            return (0.0, 0.0);
+            self.last_gr = 0.0;
+            return ((0.0, 0.0), 0.0);
         }
-        let el = self.pre_l.tick(in_l);
-        let er = self.pre_r.tick(in_r);
+        let er1_l = self.er_l.tick(in_l);
+        let er1_r = self.er_r.tick(in_r);
+        let el = self.pre_l.tick(in_l + 0.25 * er1_r);
+        let er = self.pre_r.tick(in_r + 0.25 * er1_l);
 
         let mut y = [0.0f32; 4];
         for i in 0..4 {
-            let raw = self.lines[i].tick(self.damp[i]);
-            y[i] = raw;
+            y[i] = self.lines[i].tick(self.damp[i]);
         }
         // Householder orthogonal mixing matrix H = I - (2/4) * 1 * 1^T
         let sum = 0.5 * (y[0] + y[1] + y[2] + y[3]);
@@ -130,9 +217,39 @@ impl StudioRoom {
         if self.active_energy < 1e-8 && in_e < 1e-9 {
             self.active_energy = 0.0;
         }
-        let out_l = 0.55 * (y[0] + y[2]) + 0.22 * el;
-        let out_r = 0.55 * (y[1] - y[3]) + 0.22 * er;
-        (out_l, out_r)
+        let dry_l = 0.54 * (y[0] + y[2]) + 0.20 * el + self.er_gain * (0.75 * er1_l - 0.25 * er1_r);
+        let dry_r = 0.54 * (y[1] - y[3]) + 0.20 * er + self.er_gain * (0.75 * er1_r - 0.25 * er1_l);
+
+        let sm = smash.clamp(0.0, 1.0);
+        if sm <= 1e-4 {
+            self.last_gr = 0.0;
+            return ((dry_l, dry_r), 0.0);
+        }
+
+        // 1176 All-Buttons / SSL Listen-Mic 12:1 FET Room Smash Compressor
+        let det = dry_l.abs().max(dry_r.abs());
+        let c = if det > self.smash_env { self.smash_att } else { self.smash_rel };
+        self.smash_env += c * (det - self.smash_env);
+        if self.smash_env < 1e-12 {
+            self.smash_env = 0.0;
+        }
+        let thresh = 0.045;
+        let comp_gain = if self.smash_env > thresh {
+            // 12:1 ratio above threshold: (env / thresh)^(-11/12)
+            (self.smash_env / thresh).powf(-0.916_666_7)
+        } else {
+            1.0
+        };
+        let gr_amount = (1.0 - comp_gain).clamp(0.0, 1.0) * sm;
+        self.last_gr = gr_amount;
+
+        // FET harmonic saturation + makeup gain (+10.5 dB -> 3.35x)
+        let makeup = 3.15;
+        let sm_l = self.smash_sat[0].tick(dry_l * comp_gain * makeup * 1.15) * 0.88;
+        let sm_r = self.smash_sat[1].tick(dry_r * comp_gain * makeup * 1.15) * 0.88;
+        let out_l = (1.0 - sm) * dry_l + sm * sm_l;
+        let out_r = (1.0 - sm) * dry_r + sm * sm_r;
+        ((out_l, out_r), gr_amount)
     }
 }
 
@@ -148,6 +265,7 @@ pub struct Mics {
     bleed_lp_toms: Svf,
     room: StudioRoom,
     room_size_cached: f32,
+    room_profile_cached: RoomProfile,
     active_tail: u32,
     tail_hold: u32,
 }
@@ -195,11 +313,18 @@ impl Mics {
     }
 
     pub fn set_mix(&mut self, mix: MicMix) {
-        if (mix.room_size - self.room_size_cached).abs() > 1e-4 {
+        if (mix.room_size - self.room_size_cached).abs() > 1e-4
+            || mix.room_profile != self.room_profile_cached
+        {
             self.room_size_cached = mix.room_size;
-            self.room.set_size(mix.room_size);
+            self.room_profile_cached = mix.room_profile;
+            self.room.apply_profile(mix.room_profile, mix.room_size);
         }
         self.mix = mix;
+    }
+
+    pub fn smash_gr(&self) -> f32 {
+        self.room.last_gr
     }
 
     pub fn mix(&self) -> MicMix {
@@ -211,10 +336,10 @@ impl Mics {
     }
 
     /// Mix one frame of the 10 individual piece stereo outputs through the
-    /// close mics, inter-mic bleed matrix, stereo overheads, and room FDN.
-    /// Returns `(out_l, out_r)` plus sympathetic bleed force into snare wires!
+    /// close mics, inter-mic bleed matrix, stereo overheads, and room FDN + FET Smash,
+    /// returning discrete multi-out `KitBuses` plus sympathetic pressure wave into snare!
     #[inline]
-    pub fn tick(&mut self, pieces: &[(f32, f32); PieceId::COUNT]) -> ((f32, f32), f32) {
+    pub fn tick_buses(&mut self, pieces: &[(f32, f32); PieceId::COUNT]) -> (KitBuses, f32) {
         let mut close_l = 0.0f32;
         let mut close_r = 0.0f32;
         let mut oh_in_l = 0.0f32;
@@ -226,7 +351,6 @@ impl Mics {
             close_r += pr;
             sum_abs += pl.abs() + pr.abs();
             let w_oh = OH_SEND[i];
-            // Skew slightly by physical arrival path difference
             let (dl, dr) = OH_DELAY_S[i];
             let skew = ((dr - dl) * 140.0).clamp(-0.25, 0.25);
             oh_in_l += pl * w_oh * (1.0 + skew);
@@ -240,20 +364,30 @@ impl Mics {
         }
 
         if !self.awake() && sum_abs <= 1e-9 {
-            return ((0.0, 0.0), 0.0);
+            return (KitBuses::default(), 0.0);
         }
 
-        // Inter-mic bleed: Kick + Toms + Hats bleed into Snare close mic (and gently rattle snare wires!),
-        // while Snare + Kick bleed into Tom close mics with off-axis HF rolloff.
-        let kick_mono = 0.5 * (pieces[PieceId::Kick.index()].0 + pieces[PieceId::Kick.index()].1);
-        let toms_mono = 0.5
-            * (pieces[PieceId::TomLow.index()].0
+        let kick_st = pieces[PieceId::Kick.index()];
+        let snare_st = pieces[PieceId::Snare.index()];
+        let rim_st = pieces[PieceId::Sidestick.index()];
+        let clap_st = pieces[PieceId::Clap.index()];
+        let toms_st = (
+            pieces[PieceId::TomLow.index()].0
                 + pieces[PieceId::TomMid.index()].0
-                + pieces[PieceId::TomHigh.index()].0);
-        let snare_mono = 0.5 * (pieces[PieceId::Snare.index()].0 + pieces[PieceId::Snare.index()].1);
-        let hats_mono = 0.5 * (pieces[PieceId::HiHat.index()].0 + pieces[PieceId::Crash.index()].0);
+                + pieces[PieceId::TomHigh.index()].0,
+            pieces[PieceId::TomLow.index()].1
+                + pieces[PieceId::TomMid.index()].1
+                + pieces[PieceId::TomHigh.index()].1,
+        );
+        let hihat_st = pieces[PieceId::HiHat.index()];
 
-        let sn_bleed_raw = self.bleed_to_snare.tick(0.55 * kick_mono + 0.45 * toms_mono + 0.35 * hats_mono);
+        let kick_mono = 0.5 * (kick_st.0 + kick_st.1);
+        let toms_mono = 0.5 * (toms_st.0 + toms_st.1);
+        let snare_mono = 0.5 * (snare_st.0 + snare_st.1);
+        let hats_mono = 0.5 * (hihat_st.0 + pieces[PieceId::Crash.index()].0);
+
+        let sn_bleed_raw =
+            self.bleed_to_snare.tick(0.55 * kick_mono + 0.45 * toms_mono + 0.35 * hats_mono);
         let sn_bleed = self.bleed_lp_snare.tick(sn_bleed_raw).low * self.mix.bleed * 0.24;
 
         let tom_bleed_raw = self.bleed_to_toms.tick(0.60 * snare_mono + 0.40 * kick_mono);
@@ -267,17 +401,40 @@ impl Mics {
         let ohl = self.oh_hp[0].tick(self.oh_l.tick(oh_in_l)).high * self.mix.overhead * sign;
         let ohr = self.oh_hp[1].tick(self.oh_r.tick(oh_in_r)).high * self.mix.overhead * sign;
 
-        // Stereo room FDN fed by acoustic energy of kit
-        let (rm_l, rm_r) = if self.mix.room > 1e-4 {
-            let (rl, rr) = self.room.tick(close_l * 0.55 + oh_in_l * 0.45, close_r * 0.55 + oh_in_r * 0.45);
-            (rl * self.mix.room, rr * self.mix.room)
+        // Stereo room FDN + FET Listen-Mic Smash
+        let ((rm_l, rm_r), smash_gr) = if self.mix.room > 1e-4 {
+            let ((rl, rr), gr) = self.room.tick(
+                close_l * 0.55 + oh_in_l * 0.45,
+                close_r * 0.55 + oh_in_r * 0.45,
+                self.mix.smash,
+            );
+            ((rl * self.mix.room, rr * self.mix.room), gr)
         } else {
-            (0.0, 0.0)
+            ((0.0, 0.0), 0.0)
         };
 
-        // Sympathetic kick/tom pressure wave pushing the snare's bottom head!
-        let sympathetic_snare = (0.35 * kick_mono + 0.25 * toms_mono) * self.mix.bleed * 0.08;
-        ((c_l + ohl + rm_l, c_r + ohr + rm_r), sympathetic_snare)
+        let cl = self.mix.close;
+        let buses = KitBuses {
+            master: (c_l + ohl + rm_l, c_r + ohr + rm_r),
+            kick: (kick_st.0 * cl, kick_st.1 * cl),
+            snare: (
+                (snare_st.0 + rim_st.0 + clap_st.0 + sn_bleed) * cl,
+                (snare_st.1 + rim_st.1 + clap_st.1 + sn_bleed) * cl,
+            ),
+            toms: ((toms_st.0 + 0.8 * tom_bleed) * cl, (toms_st.1 + 1.1 * tom_bleed) * cl),
+            hihat: (hihat_st.0 * cl, hihat_st.1 * cl),
+            overheads: (ohl, ohr),
+            room: (rm_l, rm_r),
+            smash_gr,
+        };
+        let sympathetic_snare = (0.45 * kick_mono + 0.55 * toms_mono) * 0.14;
+        (buses, sympathetic_snare)
+    }
+
+    #[inline]
+    pub fn tick(&mut self, pieces: &[(f32, f32); PieceId::COUNT]) -> ((f32, f32), f32) {
+        let (buses, symp) = self.tick_buses(pieces);
+        (buses.master, symp)
     }
 }
 
