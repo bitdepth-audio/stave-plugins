@@ -1,6 +1,6 @@
 # stave-plugins
 
-Audio plugins built on [stave](https://github.com/stave-dsp/stave), a
+Audio plugins built on [stave](https://github.com/bitdepth-audio/stave), a
 from-scratch Rust plugin framework with hand-written CLAP and VST3
 bindings.
 
@@ -58,14 +58,14 @@ The framework is a cargo git dependency pinned to a stave release tag
 (see `[workspace.dependencies]` in `Cargo.toml`), so a plain clone builds:
 
 ```sh
-git clone https://github.com/stave-dsp/stave-plugins && cd stave-plugins
+git clone https://github.com/bitdepth-audio/stave-plugins && cd stave-plugins
 
 # Build + bundle + validate + install one plugin (fresh inodes —
 # never cp -R over a loaded bundle):
 bash scripts/install.sh stave-eddy-vst3 release
 
 # Install stave's host tools at the same tag, then open the plugin:
-cargo install --locked --git https://github.com/stave-dsp/stave --tag v0.1.0 stave-play stave-bench
+cargo install --locked --git https://github.com/bitdepth-audio/stave --tag v0.1.0 stave-play stave-bench
 stave-play build/StaveEddy.vst3
 ```
 
@@ -79,7 +79,7 @@ one-shot without an accepted-license row in `samples/manifest.csv`.
 ### Working on the framework at the same time
 
 ```sh
-git clone https://github.com/stave-dsp/stave ../stave
+git clone https://github.com/bitdepth-audio/stave ../stave
 scripts/link-framework.sh          # build against ../stave instead of the tag
 scripts/link-framework.sh --off    # back to the pinned tag before committing
 ```
@@ -90,7 +90,7 @@ release in stave (`scripts/release.sh 0.2.0`), then here run
 
 ### CI access to the framework
 
-While `stave-dsp/stave` is private, CI fetches it with a read-only
+While `bitdepth-audio/stave` is private, CI fetches it with a read-only
 deploy key: `scripts/ci-framework-access.sh` creates (or rotates) it,
 `--status` shows it, `--revoke` removes it once the framework is public.
 
