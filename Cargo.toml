@@ -45,7 +45,7 @@ members = [
 [workspace.package]
 edition = "2021"
 license = "MIT"
-authors = ["Ryan Bahan <ryan@ryanbahan.com>"]
+authors = ["Bitdepth Audio <info@bitdepth.audio>"]
 repository = "https://github.com/stave-dsp/stave-plugins"
 rust-version = "1.86"
 
