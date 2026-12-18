@@ -665,13 +665,14 @@ fn rock_beat() -> Score {
     s
 }
 
-/// Render 11: Room A/B: the same beat in the concrete chamber, smash 0% then 90%.
+/// Render 11: Room A/B: the same beat in the concrete chamber, room-heavy mix
+/// (close 60%, room 130%), smash 0% then 90%.
 fn render_smash_ab(path: &PathBuf) -> Render {
     let bpm = 92.0;
     let evs = rock_beat().to_events(bpm);
     let mut parts = Vec::new();
     for smash in [0.0, 0.9] {
-        let mut h = harness_for_preset("BIG ROCK ROOM", &[("smash", smash), ("space", 2.0), ("room", 0.8)]);
+        let mut h = harness_for_preset("BIG ROCK ROOM", &[("smash", smash), ("space", 2.0), ("room", 1.3), ("close", 0.6)]);
         parts.push(render(&mut h, bars(bpm, 2.0), &evs, None));
     }
     let out = concat(parts);

@@ -6,7 +6,7 @@
 //! Zero-allocation on the audio thread: delay lines allocate only in `prepare`.
 
 use crate::piece::PieceId;
-use crate::prim::{Delay, Svf, Tanh1};
+use crate::prim::{Delay, Svf};
 
 /// Physical studio tracking room architecture.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
@@ -117,7 +117,11 @@ struct StudioRoom {
     smash_env: f32,
     smash_att: f32,
     smash_rel: f32,
-    smash_sat: [Tanh1; 2],
+    /// Slow (~350 ms) power of the room before and after gain reduction: their ratio is
+    /// the auto-makeup, so smash flattens the envelope at roughly equal loudness.
+    smash_pin: f32,
+    smash_pout: f32,
+    smash_avg_coef: f32,
     last_gr: f32,
     sample_rate: f32,
     active_energy: f32,
@@ -135,9 +139,10 @@ impl StudioRoom {
         for (i, d) in self.lines.iter_mut().enumerate() {
             d.prepare(FDN_TIMES_S[i], 0.065, self.sample_rate);
         }
-        // Fast 0.35 ms FET attack, 48 ms release
-        self.smash_att = 1.0 - (-1.0 / (0.00035 * self.sample_rate)).exp();
+        // Fast 0.1 ms FET attack (onsets clamp), 48 ms release
+        self.smash_att = 1.0 - (-1.0 / (0.0001 * self.sample_rate)).exp();
         self.smash_rel = 1.0 - (-1.0 / (0.048 * self.sample_rate)).exp();
+        self.smash_avg_coef = 1.0 - (-1.0 / (0.35 * self.sample_rate)).exp();
         self.apply_profile(RoomProfile::HardwoodStudio, 0.38);
         self.reset();
     }
@@ -178,9 +183,8 @@ impl StudioRoom {
         }
         self.damp = [0.0; 4];
         self.smash_env = 0.0;
-        for s in &mut self.smash_sat {
-            s.reset();
-        }
+        self.smash_pin = 0.0;
+        self.smash_pout = 0.0;
         self.last_gr = 0.0;
         self.active_energy = 0.0;
     }
@@ -190,6 +194,8 @@ impl StudioRoom {
         let in_e = in_l.abs() + in_r.abs();
         if in_e < 1e-9 && self.active_energy < 1e-8 {
             self.last_gr = 0.0;
+            self.smash_pin = 0.0;
+            self.smash_pout = 0.0;
             return ((0.0, 0.0), 0.0);
         }
         let er1_l = self.er_l.tick(in_l);
@@ -233,7 +239,9 @@ impl StudioRoom {
         if self.smash_env < 1e-12 {
             self.smash_env = 0.0;
         }
-        let thresh = 0.045;
+        // SMASH is the input drive: threshold falls from -30 dBFS (0%) to ~-57 dBFS (90%),
+        // i.e. 10-20 dB of gain reduction on a typical room bus; auto-makeup holds level.
+        let thresh = 0.03 * (-3.45 * sm).exp();
         let comp_gain = if self.smash_env > thresh {
             // 12:1 ratio above threshold: (env / thresh)^(-11/12)
             (self.smash_env / thresh).powf(-0.916_666_7)
@@ -243,10 +251,15 @@ impl StudioRoom {
         let gr_amount = (1.0 - comp_gain).clamp(0.0, 1.0) * sm;
         self.last_gr = gr_amount;
 
-        // FET harmonic saturation + makeup gain (+10.5 dB -> 3.35x)
-        let makeup = 3.15;
-        let sm_l = self.smash_sat[0].tick(dry_l * comp_gain * makeup * 1.15) * 0.88;
-        let sm_r = self.smash_sat[1].tick(dry_r * comp_gain * makeup * 1.15) * 0.88;
+        // Auto-makeup: slow RMS in / slow RMS after gain reduction (capped at +24 dB).
+        let p_in = 0.5 * (dry_l * dry_l + dry_r * dry_r);
+        let p_out = p_in * comp_gain * comp_gain;
+        self.smash_pin += self.smash_avg_coef * (p_in - self.smash_pin);
+        self.smash_pout += self.smash_avg_coef * (p_out - self.smash_pout);
+        let makeup = ((self.smash_pin + 1e-12) / (self.smash_pout + 1e-12)).sqrt().min(16.0);
+        // Plain tanh: a first-order ADAA average would roll the room off (-3 dB at 12 kHz).
+        let sm_l = (dry_l * comp_gain * makeup * 1.15).tanh() * 0.88;
+        let sm_r = (dry_r * comp_gain * makeup * 1.15).tanh() * 0.88;
         let out_l = (1.0 - sm) * dry_l + sm * sm_l;
         let out_r = (1.0 - sm) * dry_r + sm * sm_r;
         ((out_l, out_r), gr_amount)
@@ -461,5 +474,50 @@ mod tests {
             mics.tick(&pieces);
         }
         assert!(!mics.awake());
+    }
+
+    #[test]
+    fn room_smash_flattens_the_room_envelope_at_similar_loudness() {
+        let room_stats = |smash: f32| -> (f32, f32) {
+            // Returns (hit-to-tail gap dB, overall RMS dB): hit = first 20 ms after each
+            // onset, tail = 100..240 ms after it.
+            let (mut hit_sq, mut tail_sq) = (0.0f32, 0.0f32);
+            let mut mics = Mics::new();
+            mics.prepare(48_000.0);
+            mics.set_mix(MicMix {
+                room: 1.0,
+                smash,
+                room_profile: RoomProfile::ConcreteChamber,
+                ..MicMix::default()
+            });
+            let (mut sq, mut n) = (0.0f32, 0usize);
+            for i in 0..96_000usize {
+                let mut pieces = [(0.0f32, 0.0f32); PieceId::COUNT];
+                // A hit every 250 ms: a 4 ms decaying 1.2 kHz burst on the snare.
+                let k = i % 12_000;
+                if k < 192 {
+                    let t = k as f32 / 48_000.0;
+                    let v = 0.9 * (-(k as f32) / 40.0).exp() * (core::f32::consts::TAU * 1_200.0 * t).sin();
+                    pieces[PieceId::Snare.index()] = (v, v);
+                }
+                let (b, _) = mics.tick_buses(&pieces);
+                if i >= 24_000 {
+                    let y = b.room.0;
+                    sq += y * y;
+                    n += 1;
+                    if k < 960 {
+                        hit_sq += y * y / 960.0;
+                    } else if (4_800..11_520).contains(&k) {
+                        tail_sq += y * y / 6_720.0;
+                    }
+                }
+            }
+            let rms = (sq / n as f32).sqrt();
+            (10.0 * (hit_sq / tail_sq).log10(), 20.0 * rms.log10())
+        };
+        let (gap_dry, rms_dry) = room_stats(0.0);
+        let (gap_smash, rms_smash) = room_stats(0.9);
+        assert!(gap_smash < gap_dry - 6.0, "smash must lift tails toward hits: gap {gap_dry:.1} -> {gap_smash:.1} dB");
+        assert!((rms_smash - rms_dry).abs() < 6.0, "auto-makeup keeps loudness close: {rms_dry:.1} vs {rms_smash:.1} dB");
     }
 }
