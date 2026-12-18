@@ -115,7 +115,6 @@ struct StudioRoom {
     er_gain: f32,
     profile: RoomProfile,
     smash_env: f32,
-    smash_att: f32,
     smash_rel: f32,
     /// Slow (~350 ms) power of the room before and after gain reduction: their ratio is
     /// the auto-makeup, so smash flattens the envelope at roughly equal loudness.
@@ -139,8 +138,6 @@ impl StudioRoom {
         for (i, d) in self.lines.iter_mut().enumerate() {
             d.prepare(FDN_TIMES_S[i], 0.065, self.sample_rate);
         }
-        // Fast 0.1 ms FET attack (onsets clamp), 48 ms release
-        self.smash_att = 1.0 - (-1.0 / (0.0001 * self.sample_rate)).exp();
         self.smash_rel = 1.0 - (-1.0 / (0.048 * self.sample_rate)).exp();
         self.smash_avg_coef = 1.0 - (-1.0 / (0.35 * self.sample_rate)).exp();
         self.apply_profile(RoomProfile::HardwoodStudio, 0.38);
@@ -234,14 +231,20 @@ impl StudioRoom {
 
         // 1176 All-Buttons / SSL Listen-Mic 12:1 FET Room Smash Compressor
         let det = dry_l.abs().max(dry_r.abs());
-        let c = if det > self.smash_env { self.smash_att } else { self.smash_rel };
-        self.smash_env += c * (det - self.smash_env);
+        // Instant peak attack (nothing slips past the onset), 48 ms release.
+        if det > self.smash_env {
+            self.smash_env = det;
+        } else {
+            self.smash_env += self.smash_rel * (det - self.smash_env);
+        }
         if self.smash_env < 1e-12 {
             self.smash_env = 0.0;
         }
-        // SMASH is the input drive: threshold falls from -30 dBFS (0%) to ~-57 dBFS (90%),
-        // i.e. 10-20 dB of gain reduction on a typical room bus; auto-makeup holds level.
-        let thresh = 0.03 * (-3.45 * sm).exp();
+        // SMASH is drive relative to the room's own level (so it squashes the same at any
+        // room fader): threshold = 1.6x the slow room RMS at 0%, ~0.2x at 90% (onsets
+        // also lift it, bounding the first hit after silence).
+        let level = self.smash_pin.sqrt().max(0.08 * self.smash_env).max(1e-6);
+        let thresh = level * 1.6 * (-2.3 * sm).exp();
         let comp_gain = if self.smash_env > thresh {
             // 12:1 ratio above threshold: (env / thresh)^(-11/12)
             (self.smash_env / thresh).powf(-0.916_666_7)
@@ -251,12 +254,12 @@ impl StudioRoom {
         let gr_amount = (1.0 - comp_gain).clamp(0.0, 1.0) * sm;
         self.last_gr = gr_amount;
 
-        // Auto-makeup: slow RMS in / slow RMS after gain reduction (capped at +24 dB).
+        // Auto-makeup: slow RMS in / slow RMS after gain reduction (capped at +30 dB).
         let p_in = 0.5 * (dry_l * dry_l + dry_r * dry_r);
         let p_out = p_in * comp_gain * comp_gain;
         self.smash_pin += self.smash_avg_coef * (p_in - self.smash_pin);
         self.smash_pout += self.smash_avg_coef * (p_out - self.smash_pout);
-        let makeup = ((self.smash_pin + 1e-12) / (self.smash_pout + 1e-12)).sqrt().min(16.0);
+        let makeup = ((self.smash_pin + 1e-12) / (self.smash_pout + 1e-12)).sqrt().min(31.6);
         // Plain tanh: a first-order ADAA average would roll the room off (-3 dB at 12 kHz).
         let sm_l = (dry_l * comp_gain * makeup * 1.15).tanh() * 0.88;
         let sm_r = (dry_r * comp_gain * makeup * 1.15).tanh() * 0.88;
