@@ -158,6 +158,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "drumcore"
+version = "0.0.1"
+dependencies = [
+ "samplecore",
+ "stave-dsp",
+]
+
+[[package]]
 name = "errno"
 version = "0.3.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -958,6 +966,7 @@ dependencies = [
  "stave-splinter-vst3",
  "stave-strata-vst3",
  "stave-streak-vst3",
+ "stave-timber-vst3",
  "stave-tolex-vst3",
  "stave-undertow-vst3",
  "stave-vault-vst3",
@@ -1099,6 +1108,17 @@ dependencies = [
  "stave-raster",
  "stave-telemetry",
  "stave-ui",
+]
+
+[[package]]
+name = "stave-timber-vst3"
+version = "0.0.1"
+dependencies = [
+ "drumcore",
+ "stave",
+ "stave-host",
+ "stave-measure",
+ "stave-test",
 ]
 
 [[package]]

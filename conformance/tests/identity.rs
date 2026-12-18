@@ -54,4 +54,5 @@ identities! {
     streak = stave_streak_vst3::Streak, "audio.bitdepth.streak.vst3", "0259BC7FB51ED5C2AF6F13929F7B9D8E", "83074502E1FAECB4B8AEADC5422B2206";
     fracture = stave_fracture_vst3::Fracture, "audio.bitdepth.fracture.vst3", "FF8F572708527AB6DCEDD3340FBD8A40", "73B936538690B28C7EC27B12A2186657";
     strata = stave_strata_vst3::Strata, "audio.bitdepth.strata.vst3", "EADC4E27BD88D9D603D00AFA0D2A4804", "E2F96287649D784A4CB3596D4DD931AB";
+    timber = stave_timber_vst3::Timber, "audio.bitdepth.timber.vst3", "714B3E208D414C92A6F05E193B82D401", "714B3E208D414C92A6F05E193B82D402";
 }

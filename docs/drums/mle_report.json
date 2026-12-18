@@ -1,0 +1,597 @@
+{
+  "total_samples_measured": 9835,
+  "sources": {
+    "ultrabeat": 327,
+    "sd3": 3,
+    "ableton_kits": 77,
+    "logic_dkd_acoustic_hits": 875,
+    "halflife_micro_perc": 12,
+    "rudiment_v2_ableton_mars": 8541
+  },
+  "elapsed_s": 29.8,
+  "pieces": {
+    "kick": {
+      "white": {
+        "f0_hz": 62.5,
+        "t60_s": 0.4707,
+        "damping": 0.7587,
+        "radiation": 0.25,
+        "glide_max": 0.55,
+        "contact_tau_s": 0.0024
+      },
+      "gray": {
+        "pre_hz": 120.0,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.1711,
+        "body_hz": 95.0,
+        "body_gain": 2.2,
+        "air_hz": 4200.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 95,
+        "t60_min_s": 0.0791,
+        "t60_max_s": 2.4057,
+        "centroid_min_hz": 55.0,
+        "centroid_max_hz": 7708.2,
+        "attack_max_ms": 191.79,
+        "crest_min_db": 6.5,
+        "crest_max_db": 30.74,
+        "band_profile": [
+          0.55271,
+          0.33858,
+          0.06587,
+          0.02165,
+          0.01135,
+          0.00615,
+          0.00263,
+          0.00106
+        ],
+        "holdout_nll": 75.4978
+      },
+      "metrics": {
+        "n_train": 85,
+        "n_holdout": 10,
+        "holdout_nll_white_gray": 137.473,
+        "holdout_nll_white_gray_black": 75.4978,
+        "train_nll_white_gray": 92.0693,
+        "train_nll_white_gray_black": 43.1922,
+        "holdout_nll_white": 192.5895
+      }
+    },
+    "snare": {
+      "white": {
+        "f0_hz": 187.39,
+        "t60_s": 0.2444,
+        "damping": 0.3898,
+        "radiation": 0.25,
+        "glide_max": 0.08,
+        "contact_tau_s": 0.001842
+      },
+      "gray": {
+        "pre_hz": 5695.7,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.2409,
+        "body_hz": 165.0,
+        "body_gain": 2.2,
+        "air_hz": 4200.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 6343,
+        "t60_min_s": 0.0485,
+        "t60_max_s": 1.6269,
+        "centroid_min_hz": 75.0,
+        "centroid_max_hz": 9963.9,
+        "attack_max_ms": 25.79,
+        "crest_min_db": 10.0,
+        "crest_max_db": 24.5,
+        "band_profile": [
+          0.01426,
+          0.25537,
+          0.38011,
+          0.11186,
+          0.06224,
+          0.08096,
+          0.06291,
+          0.03231
+        ],
+        "holdout_nll": 2.3517
+      },
+      "metrics": {
+        "n_train": 5453,
+        "n_holdout": 890,
+        "holdout_nll_white_gray": 7.1903,
+        "holdout_nll_white_gray_black": 2.3517,
+        "train_nll_white_gray": 16.2196,
+        "train_nll_white_gray_black": 3.7243,
+        "holdout_nll_white": 13.2408
+      }
+    },
+    "sidestick": {
+      "white": {
+        "f0_hz": 534.26,
+        "t60_s": 0.1386,
+        "damping": 0.511,
+        "radiation": 0.25,
+        "glide_max": 0.08,
+        "contact_tau_s": 0.001105
+      },
+      "gray": {
+        "pre_hz": 2522.0,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.2273,
+        "body_hz": 165.0,
+        "body_gain": 2.2,
+        "air_hz": 4200.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 1725,
+        "t60_min_s": 0.0153,
+        "t60_max_s": 1.3824,
+        "centroid_min_hz": 92.6,
+        "centroid_max_hz": 9065.7,
+        "attack_max_ms": 16.66,
+        "crest_min_db": 10.0,
+        "crest_max_db": 24.5,
+        "band_profile": [
+          0.00208,
+          0.01762,
+          0.07203,
+          0.30529,
+          0.33087,
+          0.18293,
+          0.06252,
+          0.02666
+        ],
+        "holdout_nll": 2.1683
+      },
+      "metrics": {
+        "n_train": 1551,
+        "n_holdout": 174,
+        "holdout_nll_white_gray": 7.0053,
+        "holdout_nll_white_gray_black": 2.1683,
+        "train_nll_white_gray": 7.5608,
+        "train_nll_white_gray_black": 2.168,
+        "holdout_nll_white": 11.5566
+      }
+    },
+    "tom_low": {
+      "white": {
+        "f0_hz": 80.75,
+        "t60_s": 0.378,
+        "damping": 0.7086,
+        "radiation": 0.25,
+        "glide_max": 0.08,
+        "contact_tau_s": 0.002329
+      },
+      "gray": {
+        "pre_hz": 2505.5,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.2378,
+        "body_hz": 165.0,
+        "body_gain": 2.2,
+        "air_hz": 4200.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 151,
+        "t60_min_s": 0.015,
+        "t60_max_s": 1.9112,
+        "centroid_min_hz": 75.0,
+        "centroid_max_hz": 9866.5,
+        "attack_max_ms": 29.09,
+        "crest_min_db": 6.5,
+        "crest_max_db": 24.5,
+        "band_profile": [
+          0.40059,
+          0.40572,
+          0.05732,
+          0.03337,
+          0.05829,
+          0.02819,
+          0.01146,
+          0.00507
+        ],
+        "holdout_nll": 12.7237
+      },
+      "metrics": {
+        "n_train": 135,
+        "n_holdout": 16,
+        "holdout_nll_white_gray": 20.5857,
+        "holdout_nll_white_gray_black": 12.7237,
+        "train_nll_white_gray": 24.4551,
+        "train_nll_white_gray_black": 9.649,
+        "holdout_nll_white": 25.9618
+      }
+    },
+    "tom_mid": {
+      "white": {
+        "f0_hz": 119.87,
+        "t60_s": 0.3182,
+        "damping": 0.5135,
+        "radiation": 0.25,
+        "glide_max": 0.08,
+        "contact_tau_s": 0.00224
+      },
+      "gray": {
+        "pre_hz": 4510.2,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.2385,
+        "body_hz": 165.0,
+        "body_gain": 2.2,
+        "air_hz": 4200.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 131,
+        "t60_min_s": 0.0255,
+        "t60_max_s": 2.0466,
+        "centroid_min_hz": 75.0,
+        "centroid_max_hz": 4488.4,
+        "attack_max_ms": 19.56,
+        "crest_min_db": 6.5,
+        "crest_max_db": 24.5,
+        "band_profile": [
+          0.07622,
+          0.62372,
+          0.16559,
+          0.02812,
+          0.0386,
+          0.04102,
+          0.01643,
+          0.0103
+        ],
+        "holdout_nll": 2.2888
+      },
+      "metrics": {
+        "n_train": 123,
+        "n_holdout": 8,
+        "holdout_nll_white_gray": 1.7555,
+        "holdout_nll_white_gray_black": 2.2888,
+        "train_nll_white_gray": 16.2151,
+        "train_nll_white_gray_black": 7.8601,
+        "holdout_nll_white": 1.8796
+      }
+    },
+    "tom_high": {
+      "white": {
+        "f0_hz": 178.97,
+        "t60_s": 0.151,
+        "damping": 0.413,
+        "radiation": 0.25,
+        "glide_max": 0.08,
+        "contact_tau_s": 0.001032
+      },
+      "gray": {
+        "pre_hz": 7469.3,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.2535,
+        "body_hz": 165.0,
+        "body_gain": 2.2,
+        "air_hz": 4200.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 487,
+        "t60_min_s": 0.0158,
+        "t60_max_s": 0.9391,
+        "centroid_min_hz": 112.4,
+        "centroid_max_hz": 10045.3,
+        "attack_max_ms": 12.56,
+        "crest_min_db": 10.0,
+        "crest_max_db": 24.5,
+        "band_profile": [
+          0.00771,
+          0.06379,
+          0.33188,
+          0.23106,
+          0.15116,
+          0.1126,
+          0.06659,
+          0.03521
+        ],
+        "holdout_nll": 1.7276
+      },
+      "metrics": {
+        "n_train": 405,
+        "n_holdout": 82,
+        "holdout_nll_white_gray": 3.7398,
+        "holdout_nll_white_gray_black": 1.7276,
+        "train_nll_white_gray": 9.0442,
+        "train_nll_white_gray_black": 2.411,
+        "holdout_nll_white": 4.8213
+      }
+    },
+    "hihat_closed": {
+      "white": {
+        "f0_hz": 350.0,
+        "t60_s": 0.3099,
+        "damping": 0.5894,
+        "radiation": 0.25,
+        "glide_max": 0.0909,
+        "contact_tau_s": 0.00143
+      },
+      "gray": {
+        "pre_hz": 9500.0,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.1595,
+        "body_hz": 165.0,
+        "body_gain": 2.2,
+        "air_hz": 5800.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 128,
+        "t60_min_s": 0.0261,
+        "t60_max_s": 1.0706,
+        "centroid_min_hz": 3206.3,
+        "centroid_max_hz": 16500.0,
+        "attack_max_ms": 43.03,
+        "crest_min_db": 6.5,
+        "crest_max_db": 34.07,
+        "band_profile": [
+          3e-05,
+          0.00069,
+          0.00449,
+          0.00351,
+          0.00756,
+          0.06389,
+          0.356,
+          0.56383
+        ],
+        "holdout_nll": 16.9051
+      },
+      "metrics": {
+        "n_train": 111,
+        "n_holdout": 17,
+        "holdout_nll_white_gray": 74.1291,
+        "holdout_nll_white_gray_black": 16.9051,
+        "train_nll_white_gray": 12.5171,
+        "train_nll_white_gray_black": 3.3699,
+        "holdout_nll_white": 110.1546
+      }
+    },
+    "hihat_open": {
+      "white": {
+        "f0_hz": 375.0,
+        "t60_s": 0.4283,
+        "damping": 0.5004,
+        "radiation": 0.25,
+        "glide_max": 0.0548,
+        "contact_tau_s": 0.001562
+      },
+      "gray": {
+        "pre_hz": 9500.0,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.1421,
+        "body_hz": 165.0,
+        "body_gain": 2.2,
+        "air_hz": 5800.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 447,
+        "t60_min_s": 0.1475,
+        "t60_max_s": 2.0765,
+        "centroid_min_hz": 3894.4,
+        "centroid_max_hz": 14688.0,
+        "attack_max_ms": 34.67,
+        "crest_min_db": 7.7,
+        "crest_max_db": 32.4,
+        "band_profile": [
+          4e-05,
+          0.00111,
+          0.0084,
+          0.00528,
+          0.01195,
+          0.09116,
+          0.38981,
+          0.49224
+        ],
+        "holdout_nll": 8.8306
+      },
+      "metrics": {
+        "n_train": 402,
+        "n_holdout": 45,
+        "holdout_nll_white_gray": 15.9974,
+        "holdout_nll_white_gray_black": 8.8306,
+        "train_nll_white_gray": 12.23,
+        "train_nll_white_gray_black": 6.6349,
+        "holdout_nll_white": 26.8983
+      }
+    },
+    "ride": {
+      "white": {
+        "f0_hz": 325.0,
+        "t60_s": 1.332,
+        "damping": 0.478,
+        "radiation": 0.25,
+        "glide_max": 0.0667,
+        "contact_tau_s": 0.000649
+      },
+      "gray": {
+        "pre_hz": 4565.1,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.153,
+        "body_hz": 165.0,
+        "body_gain": 2.2,
+        "air_hz": 5800.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 51,
+        "t60_min_s": 0.2678,
+        "t60_max_s": 2.437,
+        "centroid_min_hz": 2407.2,
+        "centroid_max_hz": 14299.0,
+        "attack_max_ms": 56.31,
+        "crest_min_db": 6.5,
+        "crest_max_db": 34.18,
+        "band_profile": [
+          2e-05,
+          0.00029,
+          0.00364,
+          0.006,
+          0.01853,
+          0.11226,
+          0.45644,
+          0.40283
+        ],
+        "holdout_nll": 13.9414
+      },
+      "metrics": {
+        "n_train": 46,
+        "n_holdout": 5,
+        "holdout_nll_white_gray": 28.8532,
+        "holdout_nll_white_gray_black": 13.9414,
+        "train_nll_white_gray": 7.0507,
+        "train_nll_white_gray_black": 3.9899,
+        "holdout_nll_white": 38.4918
+      }
+    },
+    "crash": {
+      "white": {
+        "f0_hz": 418.75,
+        "t60_s": 0.8588,
+        "damping": 0.5044,
+        "radiation": 0.25,
+        "glide_max": 0.1232,
+        "contact_tau_s": 0.0024
+      },
+      "gray": {
+        "pre_hz": 6994.4,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.1477,
+        "body_hz": 165.0,
+        "body_gain": 2.2,
+        "air_hz": 5800.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 39,
+        "t60_min_s": 0.3731,
+        "t60_max_s": 2.1805,
+        "centroid_min_hz": 1544.6,
+        "centroid_max_hz": 13281.3,
+        "attack_max_ms": 180.28,
+        "crest_min_db": 6.5,
+        "crest_max_db": 24.75,
+        "band_profile": [
+          0.00016,
+          0.0019,
+          0.03898,
+          0.0852,
+          0.06461,
+          0.22475,
+          0.36427,
+          0.22014
+        ],
+        "holdout_nll": 57.4044
+      },
+      "metrics": {
+        "n_train": 31,
+        "n_holdout": 8,
+        "holdout_nll_white_gray": 125.3872,
+        "holdout_nll_white_gray_black": 57.4044,
+        "train_nll_white_gray": 65.8757,
+        "train_nll_white_gray_black": 33.9325,
+        "holdout_nll_white": 161.3075
+      }
+    },
+    "clap": {
+      "white": {
+        "f0_hz": 837.5,
+        "t60_s": 0.476,
+        "damping": 0.5055,
+        "radiation": 0.25,
+        "glide_max": 0.1101,
+        "contact_tau_s": 0.0024
+      },
+      "gray": {
+        "pre_hz": 9500.0,
+        "pre_q": 1.15,
+        "pre_boost": 1.6,
+        "drive": 0.85,
+        "asymmetry": 0.1466,
+        "body_hz": 165.0,
+        "body_gain": 1.1389,
+        "air_hz": 4200.0,
+        "air_gain": 2.4,
+        "vel_gamma": 0.75,
+        "vel_brightness": 0.1
+      },
+      "criteria": {
+        "sample_count": 238,
+        "t60_min_s": 0.0692,
+        "t60_max_s": 1.0439,
+        "centroid_min_hz": 1318.9,
+        "centroid_max_hz": 9358.3,
+        "attack_max_ms": 81.95,
+        "crest_min_db": 7.33,
+        "crest_max_db": 30.84,
+        "band_profile": [
+          6e-05,
+          0.00096,
+          0.01167,
+          0.21876,
+          0.47691,
+          0.15829,
+          0.08316,
+          0.05019
+        ],
+        "holdout_nll": 4.3222
+      },
+      "metrics": {
+        "n_train": 218,
+        "n_holdout": 20,
+        "holdout_nll_white_gray": 6.9217,
+        "holdout_nll_white_gray_black": 4.3222,
+        "train_nll_white_gray": 3.3034,
+        "train_nll_white_gray_black": 2.3277,
+        "holdout_nll_white": 8.9277
+      }
+    }
+  }
+}

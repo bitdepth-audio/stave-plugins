@@ -1,0 +1,24 @@
+[package]
+name = "stave-timber-vst3"
+version = "0.0.1"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Timber: Bitdepth's full drum engine combining physical membranes, plates and wires, analogue drum circuits, Wiener-Hammerstein punch, and MLE neural transients."
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+drumcore = { path = "../../crates/drumcore" }
+stave.workspace = true
+
+[dev-dependencies]
+stave-host.workspace = true
+stave-measure.workspace = true
+stave-test.workspace = true
+
+[lints]
+workspace = true

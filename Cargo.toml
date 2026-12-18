@@ -23,6 +23,8 @@ members = [
     "conformance",
     "plugins/splinter",
     "crates/samplecore",
+    "crates/drumcore",
+    "plugins/timber",
     "plugins/worldline",
     "plugins/undertow",
     "plugins/lodestone",
