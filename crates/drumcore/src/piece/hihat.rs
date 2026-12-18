@@ -235,8 +235,8 @@ impl Piece for HiHat {
             if self.sizzle_env < 1e-6 {
                 self.sizzle_env = 0.0;
             }
-            pl = (tl + 0.65 * bl) * 0.85 + 0.48 * sz_l;
-            pr = (tr + 0.65 * br) * 0.85 + 0.48 * sz_r;
+            pl = (tl + 0.65 * bl) * 0.22 + 0.32 * sz_l;
+            pr = (tr + 0.65 * br) * 0.22 + 0.32 * sz_r;
         }
         let cir = if cmix > 1e-4 { self.circuit.tick() * 0.85 } else { 0.0 };
         let wb_l = (1.0 - cmix) * pl + cmix * cir;

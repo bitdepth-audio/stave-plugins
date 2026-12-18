@@ -176,8 +176,8 @@ impl Piece for Ride {
         if cmix < 0.999 {
             let (cl, cr) = self.plate.tick();
             let (bl, br) = self.bell.tick(0.0);
-            pl = cl * 0.92 + bl;
-            pr = cr * 0.92 + br;
+            pl = cl * 0.18 + bl * 0.45;
+            pr = cr * 0.18 + br * 0.45;
         }
         let cir = if cmix > 1e-4 { self.circuit.tick() * 0.85 } else { 0.0 };
         let wb_l = (1.0 - cmix) * pl + cmix * cir;

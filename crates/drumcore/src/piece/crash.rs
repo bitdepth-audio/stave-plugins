@@ -141,7 +141,7 @@ impl Piece for Crash {
         let cmix = self.voicing.circuit_mix.clamp(0.0, 1.0);
         let (pl, pr) = if cmix < 0.999 {
             let (l, r) = self.plate.tick_with(0.0, 0.8 + 0.6 * self.voicing.character);
-            (l * 0.92, r * 0.92)
+            (l * 0.22, r * 0.22)
         } else {
             (0.0, 0.0)
         };

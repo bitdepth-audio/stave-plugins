@@ -189,6 +189,7 @@ impl Plugin for Timber {
     };
     const CPU_BUDGET: Budget = Budget::per_channel(1_400.0);
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
+    const NOTE_EXPRESSIONS: &'static [NoteExpressionKind] = &[NoteExpressionKind::Timbre];
     type Params = TimberParams;
 
     fn new(params: &Arc<TimberParams>, telemetry: &Telemetry) -> Self {
