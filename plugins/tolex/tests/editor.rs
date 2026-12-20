@@ -60,8 +60,10 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
     use stave_test::face::{Canvas, Damage};
     use stave_test::PluginHarness;
 
-    const FRAME: f64 = 1.0 / 60.0;
-    let mut harness = PluginHarness::<Tolex>::new(48_000.0, 800);
+    // One block per frame at the rate live parts paint (the face's
+    // default live_hz, 30 Hz): a faster frame finds nothing due.
+    const FRAME: f64 = 1.0 / 30.0;
+    let mut harness = PluginHarness::<Tolex>::new(48_000.0, 1_600);
     let mut ui = FaceDriver::with_telemetry::<Tolex>(harness.params(), harness.telemetry().clone());
     let (w, h) = ui.size();
     let mut canvas = Canvas::new(0, 0);
@@ -74,7 +76,7 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
     };
     assert_eq!(ui.update(2.0, &mut canvas), Damage::Full, "the first frame paints the face");
     for frame in 0..60 {
-        let block: Vec<f32> = (0..800).map(|_| noise()).collect();
+        let block: Vec<f32> = (0..1_600).map(|_| noise()).collect();
         for input in harness.inputs_mut() {
             input.copy_from_slice(&block);
         }
@@ -88,7 +90,7 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
             other => panic!("frame {frame}: a playing cab repaints its patches, not {other:?}"),
         }
     }
-    for _ in 0..480 {
+    for _ in 0..240 {
         for input in harness.inputs_mut() {
             input.fill(0.0);
         }
