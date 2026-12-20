@@ -10,7 +10,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-URL="https://github.com/stave-dsp/stave"
+URL="https://github.com/bitdepth-audio/stave"
 TAG="${1:?usage: $0 <tag, e.g. v0.2.0>}"
 
 if grep -qF ">>> link-framework" Cargo.toml; then

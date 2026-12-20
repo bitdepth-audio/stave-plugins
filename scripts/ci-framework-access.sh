@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Give this repo's CI read-only access to the framework while
-# github.com/stave-dsp/stave is private.
+# github.com/bitdepth-audio/stave is private.
 #
 #   scripts/ci-framework-access.sh            # create (or rotate) the access
 #   scripts/ci-framework-access.sh --revoke   # remove it (once stave is public)
@@ -15,8 +15,8 @@
 # added. Needs `gh` logged in with admin on both repos.
 set -euo pipefail
 
-FRAMEWORK="${STAVE_FRAMEWORK_REPO:-stave-dsp/stave}"
-PLUGINS="${STAVE_PLUGINS_REPO:-stave-dsp/stave-plugins}"
+FRAMEWORK="${STAVE_FRAMEWORK_REPO:-bitdepth-audio/stave}"
+PLUGINS="${STAVE_PLUGINS_REPO:-bitdepth-audio/stave-plugins}"
 SECRET=STAVE_DEPLOY_KEY
 TITLE="${PLUGINS} CI (read-only)"
 

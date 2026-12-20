@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Co-edit the framework: build the plugins against a local checkout of
-# github.com/stave-dsp/stave instead of the pinned release tag.
+# github.com/bitdepth-audio/stave instead of the pinned release tag.
 #
 #   scripts/link-framework.sh            # link ../stave
 #   scripts/link-framework.sh PATH       # link another checkout
@@ -14,7 +14,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-URL="https://github.com/stave-dsp/stave"
+URL="https://github.com/bitdepth-audio/stave"
 BEGIN="# >>> link-framework (local only — never commit)"
 END="# <<< link-framework"
 
