@@ -150,15 +150,40 @@ fn the_tracker_names_the_note() {
     }
 }
 
-#[test]
-fn the_sub_lands_on_the_interval() {
+/// At INTERVAL `step` the sub of a 110 Hz note peaks within 8 cents of `want`.
+fn lands_on(step: f64, want: f32) {
     let input = bass(secs(1.2), 0.4, |_| 110.0);
-    for (step, want) in [(0.0, 27.5f32), (1.0, 36.67), (2.0, 55.0), (3.0, 73.33), (6.0, 220.0)] {
-        let sub = added(&with(clean(), &[("interval", step)]), &input);
-        let hz = peak_hz(&sub[secs(0.5)..secs(1.2)], 20.0, 400.0);
-        let cents = 1200.0 * (hz / want).log2();
-        assert!(cents.abs() < 8.0, "interval {step}: the sub peaked at {hz:.2} Hz, expected {want}");
-    }
+    let sub = added(&with(clean(), &[("interval", step)]), &input);
+    let hz = peak_hz(&sub[secs(0.5)..secs(1.2)], 20.0, 400.0);
+    let cents = 1200.0 * (hz / want).log2();
+    assert!(cents.abs() < 8.0, "interval {step}: the sub peaked at {hz:.2} Hz, expected {want}");
+}
+
+// A test per interval: all five in one took 8-10 s on a loaded gate.
+
+#[test]
+fn the_sub_lands_two_octaves_down() {
+    lands_on(0.0, 27.5);
+}
+
+#[test]
+fn the_sub_lands_an_octave_and_a_fifth_down() {
+    lands_on(1.0, 36.67);
+}
+
+#[test]
+fn the_sub_lands_an_octave_down() {
+    lands_on(2.0, 55.0);
+}
+
+#[test]
+fn the_sub_lands_a_fifth_down() {
+    lands_on(3.0, 73.33);
+}
+
+#[test]
+fn the_sub_lands_an_octave_up() {
+    lands_on(6.0, 220.0);
 }
 
 /// How far below the sub's tone everything else in `x` is (dB).
