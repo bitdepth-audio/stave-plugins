@@ -76,10 +76,21 @@ fn performance<const V: usize>(p: &mut Pool<V>, seed: u32, blocks: usize) -> Vec
     out
 }
 
+/// Two performances of 750 blocks (4 s), a test each: every test stays
+/// in seconds on a loaded gate.
 #[test]
 fn streamed_renders_are_bit_identical_to_resident_ones() {
+    streamed_matches_resident("ident", 7);
+}
+
+#[test]
+fn streamed_renders_are_bit_identical_in_another_performance() {
+    streamed_matches_resident("ident-other", 11);
+}
+
+fn streamed_matches_resident(name: &str, seed: u32) {
     // 3 s samples: well past the preload, so most of every note streams.
-    let dir = library("ident", 24, 3 * u64::from(LIBRARY_RATE));
+    let dir = library(name, 24, 3 * u64::from(LIBRARY_RATE));
     let resident = sfzmod::load_file(&dir.join("library.sfz")).expect("resident");
     let streamed = streaming::load_sfz_file(&dir.join("library.sfz")).expect("streamed");
     assert!(streamed.instrument.samples.iter().all(|s| s.file.is_some()), "every sample streams");
@@ -89,7 +100,7 @@ fn streamed_renders_are_bit_identical_to_resident_ones() {
     a.prepare(RATE);
     b.prepare(RATE);
     b.set_deadline(Deadline::Offline);
-    let (x, y) = (performance(&mut a, 7, 1_500), performance(&mut b, 7, 1_500));
+    let (x, y) = (performance(&mut a, seed, 750), performance(&mut b, seed, 750));
     assert!(x.iter().any(|v| v.abs() > 1e-3), "it played");
     let first = x.iter().zip(&y).position(|(p, q)| p.to_bits() != q.to_bits());
     assert_eq!(first, None, "streamed and resident differ from value {first:?}");

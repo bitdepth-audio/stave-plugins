@@ -608,7 +608,7 @@ checksum = "149309498a5f7334b12ddae0cad8aba81ce785fe91755068867e017cf98fee46"
 [[package]]
 name = "stave"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-au",
  "stave-clap",
@@ -658,7 +658,7 @@ dependencies = [
 [[package]]
 name = "stave-ara-sys"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-vst3-sys",
 ]
@@ -666,7 +666,7 @@ dependencies = [
 [[package]]
 name = "stave-au"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-au-sys",
  "stave-core",
@@ -677,7 +677,7 @@ dependencies = [
 [[package]]
 name = "stave-au-sys"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 
 [[package]]
 name = "stave-ballast-vst3"
@@ -700,7 +700,7 @@ dependencies = [
 [[package]]
 name = "stave-clap"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-clap-sys",
  "stave-core",
@@ -713,7 +713,7 @@ dependencies = [
 [[package]]
 name = "stave-clap-sys"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 
 [[package]]
 name = "stave-contour-vst3"
@@ -726,7 +726,7 @@ dependencies = [
 [[package]]
 name = "stave-core"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "loom",
  "stave-dsp",
@@ -738,7 +738,7 @@ dependencies = [
 [[package]]
 name = "stave-dsp"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-simd",
 ]
@@ -773,7 +773,7 @@ dependencies = [
 [[package]]
 name = "stave-face"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-core",
  "stave-dsp",
@@ -784,7 +784,7 @@ dependencies = [
 [[package]]
 name = "stave-font"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "skrifa",
  "stave-raster",
@@ -835,7 +835,7 @@ dependencies = [
 [[package]]
 name = "stave-host"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "clack-extensions",
  "clack-host",
@@ -877,7 +877,7 @@ dependencies = [
 [[package]]
 name = "stave-macros"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -887,7 +887,7 @@ dependencies = [
 [[package]]
 name = "stave-measure"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "serde",
  "stave-dsp",
@@ -905,7 +905,7 @@ dependencies = [
 [[package]]
 name = "stave-model"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 
 [[package]]
 name = "stave-moduleinfo"
@@ -984,7 +984,7 @@ dependencies = [
 [[package]]
 name = "stave-raster"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-ui",
 ]
@@ -1041,7 +1041,7 @@ dependencies = [
 [[package]]
 name = "stave-simd"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "libc",
 ]
@@ -1086,7 +1086,7 @@ dependencies = [
 [[package]]
 name = "stave-telemetry"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "loom",
 ]
@@ -1094,7 +1094,7 @@ dependencies = [
 [[package]]
 name = "stave-test"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "assert_no_alloc",
  "miniz_oxide",
@@ -1135,12 +1135,12 @@ dependencies = [
 [[package]]
 name = "stave-ui"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 
 [[package]]
 name = "stave-ui-cocoa"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1151,7 +1151,7 @@ dependencies = [
 [[package]]
 name = "stave-ui-shell"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1163,7 +1163,7 @@ dependencies = [
 [[package]]
 name = "stave-ui-win32"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1174,7 +1174,7 @@ dependencies = [
 [[package]]
 name = "stave-ui-x11"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1203,7 +1203,7 @@ dependencies = [
 [[package]]
 name = "stave-vst3"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 dependencies = [
  "stave-core",
  "stave-face",
@@ -1216,12 +1216,12 @@ dependencies = [
 [[package]]
 name = "stave-vst3-sys"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 
 [[package]]
 name = "stave-wav"
 version = "0.5.0"
-source = "git+https://github.com/bitdepth-audio/stave?rev=9f35d44fca38e784b99bd2b6203c6de30d05768a#9f35d44fca38e784b99bd2b6203c6de30d05768a"
+source = "git+https://github.com/bitdepth-audio/stave?rev=e4e30b52b232923168c47626a6be17c8c29508f2#e4e30b52b232923168c47626a6be17c8c29508f2"
 
 [[package]]
 name = "stave-worldline-vst3"

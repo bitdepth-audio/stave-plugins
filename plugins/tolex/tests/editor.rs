@@ -73,6 +73,9 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
         (seed as f32 / u32::MAX as f32 - 0.5) * 0.5
     };
     assert_eq!(ui.update(2.0, &mut canvas), Damage::Full, "the first frame paints the face");
+    // What moves repaints at the face's live rate (stave's `Face::live_hz`,
+    // 30 Hz), so at 60 frames a second every other frame has nothing new.
+    let mut painted = 0;
     for frame in 0..60 {
         let block: Vec<f32> = (0..800).map(|_| noise()).collect();
         for input in harness.inputs_mut() {
@@ -84,10 +87,13 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
             Damage::Parts(patches) => {
                 let area: f64 = patches.iter().map(|r| r.w * r.h).sum();
                 assert!(area < 0.25 * w * h, "frame {frame}: repainted {area:.0} of {:.0} pt²", w * h);
+                painted += 1;
             }
+            Damage::None => {}
             other => panic!("frame {frame}: a playing cab repaints its patches, not {other:?}"),
         }
     }
+    assert!(painted >= 25, "a playing cab repainted {painted} of 60 frames");
     for _ in 0..480 {
         for input in harness.inputs_mut() {
             input.fill(0.0);

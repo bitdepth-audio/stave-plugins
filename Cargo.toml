@@ -74,12 +74,12 @@ tape-delay-core = { path = "crates/tape-delay-core" }
 exchange = { path = "crates/exchange" }
 cab = { path = "crates/cab" }
 rig-face = { path = "crates/rig-face" }
-stave = { git = "https://github.com/bitdepth-audio/stave", rev = "9f35d44fca38e784b99bd2b6203c6de30d05768a" }
-stave-dsp = { git = "https://github.com/bitdepth-audio/stave", rev = "9f35d44fca38e784b99bd2b6203c6de30d05768a" }
-stave-host = { git = "https://github.com/bitdepth-audio/stave", rev = "9f35d44fca38e784b99bd2b6203c6de30d05768a" }
-stave-measure = { git = "https://github.com/bitdepth-audio/stave", rev = "9f35d44fca38e784b99bd2b6203c6de30d05768a" }
-stave-test = { git = "https://github.com/bitdepth-audio/stave", rev = "9f35d44fca38e784b99bd2b6203c6de30d05768a" }
-stave-wav = { git = "https://github.com/bitdepth-audio/stave", rev = "9f35d44fca38e784b99bd2b6203c6de30d05768a" }
+stave = { git = "https://github.com/bitdepth-audio/stave", rev = "e4e30b52b232923168c47626a6be17c8c29508f2" }
+stave-dsp = { git = "https://github.com/bitdepth-audio/stave", rev = "e4e30b52b232923168c47626a6be17c8c29508f2" }
+stave-host = { git = "https://github.com/bitdepth-audio/stave", rev = "e4e30b52b232923168c47626a6be17c8c29508f2" }
+stave-measure = { git = "https://github.com/bitdepth-audio/stave", rev = "e4e30b52b232923168c47626a6be17c8c29508f2" }
+stave-test = { git = "https://github.com/bitdepth-audio/stave", rev = "e4e30b52b232923168c47626a6be17c8c29508f2" }
+stave-wav = { git = "https://github.com/bitdepth-audio/stave", rev = "e4e30b52b232923168c47626a6be17c8c29508f2" }
 thiserror = "2"
 
 [profile.release]
