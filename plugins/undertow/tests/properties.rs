@@ -111,18 +111,18 @@ fn mag(x: &[f32], f: f32) -> f64 {
     re.hypot(im)
 }
 
-/// The strongest frequency in `x` between `lo` and `hi` Hz.
+/// The strongest frequency in `x` between `lo` and `hi` Hz, on a grid
+/// of 0.2 % steps: every third step first, then the best one's
+/// neighbours (a 0.6 % step stays inside the peak's main lobe, and
+/// probing every step held the interval test near nextest's 10 s).
 fn peak_hz(x: &[f32], lo: f32, hi: f32) -> f32 {
-    let mut best = (lo, 0.0f64);
-    let mut f = lo;
-    while f < hi {
-        let m = mag(x, f);
-        if m > best.1 {
-            best = (f, m);
-        }
-        f *= 1.002;
-    }
-    best.0
+    let grid: Vec<f32> = std::iter::successors(Some(lo), |f| Some(f * 1.002)).take_while(|&f| f < hi).collect();
+    let best = |ks: &mut dyn Iterator<Item = usize>| {
+        ks.map(|k| (k, mag(x, grid[k]))).fold((0, 0.0f64), |b, (k, m)| if m > b.1 { (k, m) } else { b })
+    };
+    let (coarse, _) = best(&mut (0..grid.len()).step_by(3));
+    let (k, _) = best(&mut (coarse.saturating_sub(2)..(coarse + 3).min(grid.len())));
+    grid[k]
 }
 
 #[test]
