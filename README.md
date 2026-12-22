@@ -118,7 +118,7 @@ stave's `docs/writing-a-plugin.md` with its `examples/tilt` beside it.
 
 Every plugin can be auditioned live in WebAssembly (with loudness-matched Dry/Wet renders) at **[bitdepth.audio/plugins](https://bitdepth.audio/plugins/)**.
 
-Signed, Apple-notarized macOS installers plus Windows and Linux builds (zero DRM, no iLok) are available at **[shop.bitdepth.audio](https://shop.bitdepth.audio)**:
+Ready-built macOS (Apple Silicon), Windows and Linux plugins (zero DRM, no iLok) are available at **[shop.bitdepth.audio](https://shop.bitdepth.audio)**. Windows builds are not code-signed, so SmartScreen warns the first time (More info → Run anyway). How the macOS downloads are signed and notarized, and what has been verified, is in stave's [docs/shipping.md](https://github.com/bitdepth-audio/stave/blob/main/docs/shipping.md#what-the-downloads-are):
 - **Standalone VST3 & CLAP plugins:** [$14.99–$19.99 each](https://shop.bitdepth.audio/collections/plugins)
 - **Curated Studio Bundles (5–7 plugins):** [$29 each](https://shop.bitdepth.audio/collections/bundles)
 - **Bloom DAW + All 31 Plugins (Early Access Founder Tier):** [$19](https://shop.bitdepth.audio/products/bloom) *(regularly $79, includes all updates through v1)*
