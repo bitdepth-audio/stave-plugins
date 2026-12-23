@@ -176,6 +176,7 @@ impl Default for OpalParams {
             output: FloatParam::new(ParamId(1), "output", Range::linear(-24.0, 24.0))
                 .unit(Unit::Db)
                 .group("Output")
+                .role(Role::Gain)
                 .smooth(Smooth::ms(5.0)),
             bypass: BoolParam::bypass(ParamId(2), "bypass").group("Output"),
             algo: EnumParam::new(ParamId(3), "algo", Algo(0)).group("Global"),
@@ -197,6 +198,7 @@ impl Default for OpalParams {
                 .default(0.3)
                 .unit(Unit::Hz)
                 .group("Mod")
+                .role(Role::Rate)
                 .smooth(Smooth::Off),
             lfo2_shape: EnumParam::new(ParamId(89), "lfo2 shape", LfoShapeP(0)).group("Mod"),
             lfo2_sync: EnumParam::new(ParamId(90), "lfo2 sync", LfoSync(0)).group("Mod"),
@@ -209,6 +211,7 @@ impl Default for OpalParams {
                 .default(1.2)
                 .unit(Unit::Hz)
                 .group("Mod")
+                .role(Role::Rate)
                 .smooth(Smooth::Off),
             routes: core::array::from_fn(|i| RouteParams::new(ParamId(50 + 10 * i as u32), i + 1, "Mod")),
             ratio1: ratio(10, "ratio 1"),

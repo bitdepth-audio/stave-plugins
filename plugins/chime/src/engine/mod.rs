@@ -408,6 +408,10 @@ impl Plugin for Chime {
         &[X::Pitch, X::Timbre, X::Pressure, X::Volume, X::Pan];
     type Params = ChimeParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<ChimeParams>, telemetry: &Telemetry) -> Self {
         Self {
             output: Smoother::new(&params.output),

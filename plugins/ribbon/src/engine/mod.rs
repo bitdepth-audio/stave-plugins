@@ -127,6 +127,10 @@ impl Plugin for Ribbon {
     const CPU_BUDGET: Budget = Budget::per_channel(1_500.0);
     type Params = RibbonParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<RibbonParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

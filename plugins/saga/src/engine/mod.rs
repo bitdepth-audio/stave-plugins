@@ -81,6 +81,10 @@ impl Plugin for Saga {
     const CPU_BUDGET: Budget = Budget::per_channel(510.0);
     type Params = SagaParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<SagaParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

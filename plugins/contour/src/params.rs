@@ -78,8 +78,8 @@ macro_rules! names {
 }
 
 /// A slot's ids: `BAND_ID + BAND_STRIDE · slot + field`.
-const BAND_ID: u32 = 100;
-const BAND_STRIDE: u32 = 20;
+pub(super) const BAND_ID: u32 = 100;
+pub(super) const BAND_STRIDE: u32 = 20;
 
 /// What a fresh slot holds: (used, type, freq, gain, q, stereo, range,
 /// threshold). The first four are the opening curve; the rest are where
@@ -161,13 +161,14 @@ impl Default for ContourParams {
                 .default(0.0)
                 .unit(Unit::Db)
                 .group("Output")
+                .role(Role::Gain)
                 .smooth(Smooth::ms(5.0)),
             bypass: BoolParam::bypass(ParamId(2), "bypass").group("Output"),
             resonance: BoolParam::new(ParamId(3), "resonance", true).group("Resonance").names("OFF", "ON"),
-            depth: FloatParam::new(ParamId(4), "depth", unit()).default(0.5).unit(Unit::Percent).group("Resonance"),
+            depth: FloatParam::new(ParamId(4), "depth", unit()).default(0.5).unit(Unit::Percent).group("Resonance").role(Role::Depth),
             sharpness: FloatParam::new(ParamId(5), "sharpness", unit()).default(0.6).unit(Unit::Percent).group("Resonance"),
             selectivity: FloatParam::new(ParamId(6), "selectivity", unit()).default(0.35).unit(Unit::Percent).group("Resonance"),
-            res_mix: FloatParam::new(ParamId(7), "res mix", unit()).default(1.0).unit(Unit::Percent).group("Resonance"),
+            res_mix: FloatParam::new(ParamId(7), "res mix", unit()).default(1.0).unit(Unit::Percent).group("Resonance").role(Role::Mix),
             res_attack: FloatParam::new(ParamId(8), "res attack", Range::log(0.5, 100.0)).default(5.0).unit(Unit::Ms).group("Resonance"),
             res_release: FloatParam::new(ParamId(9), "res release", Range::log(10.0, 1_000.0))
                 .default(80.0)

@@ -103,6 +103,10 @@ impl Plugin for Replica {
     const STATE_VERSION: u32 = 1;
     type Params = ReplicaParameters;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<ReplicaParameters>, telemetry: &Telemetry) -> Self {
         let status = Tap::register(telemetry, ReplicaTaps::STATUS);
         Self {

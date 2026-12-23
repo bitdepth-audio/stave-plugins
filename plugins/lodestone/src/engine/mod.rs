@@ -97,6 +97,10 @@ impl Plugin for Lodestone {
     const CPU_BUDGET: Budget = Budget::per_channel(1_000.0);
     type Params = LodestoneParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<LodestoneParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

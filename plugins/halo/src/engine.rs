@@ -248,6 +248,10 @@ impl Plugin for Halo {
     const STATE_VERSION: u32 = 1;
     type Params = HaloParameters;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(parameters: &Arc<HaloParameters>, telemetry: &Telemetry) -> Self {
         let taps = HaloTaps::new(telemetry);
         let cab_changes = Tap::register(telemetry, HaloTaps::CAB);

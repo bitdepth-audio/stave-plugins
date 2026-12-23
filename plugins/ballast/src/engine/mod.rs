@@ -135,6 +135,10 @@ impl Plugin for Ballast {
     const CPU_BUDGET: Budget = Budget::per_channel(400.0);
     type Params = BallastParameters;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<BallastParameters>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

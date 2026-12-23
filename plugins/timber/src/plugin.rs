@@ -256,6 +256,32 @@ impl Plugin for Timber {
         &[NoteExpressionKind::Timbre, NoteExpressionKind::Pressure];
     type Params = TimberParams;
 
+    fn controls(_params: &Self::Params) -> Controls {
+        Controls {
+            pages: vec![
+                ControlPage {
+                    name: "Studio".into(),
+                    slots: [Some(ParamId(3)), Some(ParamId(4)), Some(ParamId(5)), Some(ParamId(6)), Some(ParamId(7)), Some(ParamId(8)), Some(ParamId(9)), Some(ParamId(10))],
+                },
+                ControlPage {
+                    name: "Performance".into(),
+                    slots: [Some(ParamId(11)), Some(ParamId(12)), Some(ParamId(13)), Some(ParamId(14)), Some(ParamId(16)), Some(ParamId(18)), Some(ParamId(19)), Some(ParamId(20))],
+                },
+                ControlPage {
+                    name: "Kit levels and tuning".into(),
+                    slots: [Some(ParamId(101)), Some(ParamId(111)), Some(ParamId(121)), Some(ParamId(131)), Some(ParamId(141)), Some(ParamId(151)), Some(ParamId(161)), Some(ParamId(171))],
+                },
+            ],
+            macros: vec![
+                ControlMacro { name: "Room".into(), targets: vec![(ParamId(8), 0.0, 1.0), (ParamId(9), 0.0, 1.0), (ParamId(14), 0.0, 1.0)] },
+                ControlMacro { name: "Model blend".into(), targets: vec![(ParamId(3), 0.0, 1.0), (ParamId(4), 0.0, 1.0), (ParamId(5), 0.0, 1.0)] },
+                ControlMacro { name: "Groove feel".into(), targets: vec![(ParamId(12), 0.0, 1.0), (ParamId(18), 0.0, 1.0), (ParamId(19), 0.0, 1.0)] },
+                ControlMacro { name: "Output level".into(), targets: vec![(ParamId(1), 0.0, 1.0)] },
+            ],
+            ..Controls::default()
+        }
+    }
+
     fn new(params: &Arc<TimberParams>, telemetry: &Telemetry) -> Self {
         let mut s = Self {
             output: Smoother::new(&params.output),

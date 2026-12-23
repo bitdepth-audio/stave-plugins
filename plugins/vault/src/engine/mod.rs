@@ -217,6 +217,32 @@ impl Plugin for Vault {
     const CPU_BUDGET: Budget = Budget::per_channel(2_000.0);
     type Params = VaultParams;
 
+    fn controls(_params: &Self::Params) -> Controls {
+        Controls {
+            pages: vec![
+                ControlPage {
+                    name: "Room".into(),
+                    slots: [Some(ParamId(3)), Some(ParamId(4)), Some(ParamId(5)), Some(ParamId(6)), Some(ParamId(7)), Some(ParamId(12)), Some(ParamId(13)), Some(ParamId(14))],
+                },
+                ControlPage {
+                    name: "Space and distance".into(),
+                    slots: [Some(ParamId(15)), Some(ParamId(16)), Some(ParamId(17)), Some(ParamId(18)), Some(ParamId(19)), Some(ParamId(20)), Some(ParamId(21)), Some(ParamId(22))],
+                },
+                ControlPage {
+                    name: "Movement".into(),
+                    slots: [Some(ParamId(26)), Some(ParamId(27)), Some(ParamId(28)), Some(ParamId(1)), None, None, None, None],
+                },
+            ],
+            macros: vec![
+                ControlMacro { name: "Room size".into(), targets: vec![(ParamId(4), 0.0, 1.0), (ParamId(5), 0.0, 1.0), (ParamId(6), 0.0, 1.0)] },
+                ControlMacro { name: "Room color".into(), targets: vec![(ParamId(7), 0.0, 1.0), (ParamId(13), 0.0, 1.0), (ParamId(14), 0.0, 1.0)] },
+                ControlMacro { name: "Distance".into(), targets: vec![(ParamId(18), 0.0, 1.0), (ParamId(19), 0.0, 1.0), (ParamId(21), 0.0, 1.0)] },
+                ControlMacro { name: "Wet mix".into(), targets: vec![(ParamId(3), 0.0, 1.0)] },
+            ],
+            ..Controls::default()
+        }
+    }
+
     fn new(params: &Arc<VaultParams>, telemetry: &Telemetry) -> Self {
         Self {
             output_control: Smoother::new(&params.output),

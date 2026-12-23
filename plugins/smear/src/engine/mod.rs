@@ -118,6 +118,10 @@ impl Plugin for Smear {
     ];
     type Params = SmearParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<SmearParams>, telemetry: &Telemetry) -> Self {
         Self {
             sample_rate: 48_000.0,

@@ -93,6 +93,10 @@ impl Plugin for Forge {
     const CPU_BUDGET: Budget = Budget::per_channel(1_100.0);
     type Params = ForgeParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<ForgeParams>, telemetry: &Telemetry) -> Self {
         Forge {
             params: params.clone(),

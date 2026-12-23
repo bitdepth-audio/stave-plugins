@@ -166,6 +166,10 @@ impl Plugin for Strata {
     };
     type Params = StrataParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<StrataParams>, telemetry: &Telemetry) -> Self {
         let voicings: Vec<Voicing> = (0..5).map(voicing).collect();
         let tables = voicings.iter().map(Tables::of).collect();

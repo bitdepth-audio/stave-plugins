@@ -173,6 +173,10 @@ impl Plugin for Splinter {
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
     type Params = SplinterParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<SplinterParams>, telemetry: &Telemetry) -> Self {
         let set = library::shared().ok();
         let taps = SplinterTaps::new(telemetry);

@@ -133,6 +133,10 @@ impl Plugin for Eddy {
     const CPU_BUDGET: Budget = Budget::per_channel(620.0);
     type Params = EddyParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<EddyParams>, telemetry: &Telemetry) -> Self {
         Self {
             glides: Glides::new(params),

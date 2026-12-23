@@ -795,6 +795,10 @@ impl Plugin for Dynamo {
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
     type Params = DynamoParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<DynamoParams>, telemetry: &Telemetry) -> Self {
         let bridge_rail: Arc<AtomicU32> = Arc::new(AtomicU32::new(0));
         let taps = DynamoTaps::new(telemetry);

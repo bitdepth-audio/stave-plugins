@@ -76,6 +76,10 @@ impl Plugin for Undertow {
     const CPU_BUDGET: Budget = Budget::per_channel(1_000.0);
     type Params = UndertowParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<UndertowParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

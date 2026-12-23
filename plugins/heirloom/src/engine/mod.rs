@@ -115,6 +115,10 @@ impl Plugin for Heirloom {
     const CPU_BUDGET: Budget = Budget::per_channel(640.0);
     type Params = HeirloomParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<HeirloomParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

@@ -120,13 +120,16 @@ impl Default for VaultParams {
             output: FloatParam::new(ParamId(1), "output", Range::linear(-24.0, 24.0)).default(0.0)
                 .unit(Unit::Db)
                 .group("Output")
+                .role(Role::Gain)
                 .smooth(Smooth::ms(5.0)),
             bypass: BoolParam::bypass(ParamId(2), "bypass").group("Output"),
             mix: FloatParam::new(ParamId(3), "mix", Range::linear(0.0, 1.0)).default(0.32)
                 .group("Field")
+                .role(Role::Mix)
                 .smooth(Smooth::ms(20.0)),
             size: FloatParam::new(ParamId(4), "size", Range::log(0.3, 3.0)).default(1.0)
                 .group("Space")
+                .role(Role::Size)
                 .smooth(Smooth::Off),
             decay: FloatParam::new(ParamId(5), "decay", Range::log(100.0, 30_000.0)).default(2_400.0)
                 .unit(Unit::Ms)

@@ -312,6 +312,57 @@ impl Plugin for Opal {
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
     type Params = OpalParams;
 
+    fn controls(_params: &Self::Params) -> Controls {
+        Controls {
+            pages: vec![
+                ControlPage {
+                    name: "Operator levels and ratios".into(),
+                    slots: [
+                        Some(ParamId(11)), Some(ParamId(21)), Some(ParamId(31)), Some(ParamId(41)),
+                        Some(ParamId(10)), Some(ParamId(20)), Some(ParamId(30)), Some(ParamId(40)),
+                    ],
+                },
+                ControlPage {
+                    name: "Operator envelopes".into(),
+                    slots: [
+                        Some(ParamId(12)), Some(ParamId(22)), Some(ParamId(32)), Some(ParamId(42)),
+                        Some(ParamId(13)), Some(ParamId(23)), Some(ParamId(33)), Some(ParamId(43)),
+                    ],
+                },
+                ControlPage {
+                    name: "Motion and output".into(),
+                    slots: [
+                        Some(ParamId(7)), Some(ParamId(88)), Some(ParamId(5)), Some(ParamId(4)),
+                        Some(ParamId(1)), Some(ParamId(3)), None, None,
+                    ],
+                },
+            ],
+            macros: vec![
+                ControlMacro {
+                    name: "FM depth".into(),
+                    targets: vec![
+                        (ParamId(21), 0.0, 1.0),
+                        (ParamId(31), 0.0, 1.0),
+                        (ParamId(41), 0.0, 1.0),
+                    ],
+                },
+                ControlMacro {
+                    name: "Velocity brightness".into(),
+                    targets: vec![(ParamId(5), 0.0, 1.0)],
+                },
+                ControlMacro {
+                    name: "LFO motion".into(),
+                    targets: vec![(ParamId(7), 0.0, 1.0), (ParamId(88), 0.0, 1.0)],
+                },
+                ControlMacro {
+                    name: "Output level".into(),
+                    targets: vec![(ParamId(1), 0.0, 1.0)],
+                },
+            ],
+            ..Controls::default()
+        }
+    }
+
     fn new(params: &Arc<OpalParams>, telemetry: &Telemetry) -> Self {
         Self {
             output: Smoother::new(&params.output),

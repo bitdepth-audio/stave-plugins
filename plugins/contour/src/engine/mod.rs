@@ -95,6 +95,44 @@ impl Plugin for Contour {
     const CPU_BUDGET: Budget = Budget::per_channel(400.0);
     type Params = ContourParams;
 
+    fn controls(_params: &Self::Params) -> Controls {
+        use super::params::{BAND_ID, BAND_STRIDE};
+        let slots = |field: u32| {
+            core::array::from_fn(|i| Some(ParamId(BAND_ID + BAND_STRIDE * i as u32 + field)))
+        };
+        Controls {
+            pages: vec![
+                ControlPage {
+                    name: "Band frequency".into(),
+                    slots: slots(3),
+                },
+                ControlPage {
+                    name: "Band gain".into(),
+                    slots: slots(4),
+                },
+                ControlPage {
+                    name: "Band dynamics".into(),
+                    slots: slots(9),
+                },
+            ],
+            macros: vec![
+                ControlMacro {
+                    name: "Resonance depth".into(),
+                    targets: vec![(ParamId(4), 0.0, 1.0)],
+                },
+                ControlMacro {
+                    name: "Resonance blend".into(),
+                    targets: vec![(ParamId(7), 0.0, 1.0)],
+                },
+                ControlMacro {
+                    name: "Output level".into(),
+                    targets: vec![(ParamId(1), 0.0, 1.0)],
+                },
+            ],
+            ..Controls::default()
+        }
+    }
+
     fn new(params: &Arc<ContourParams>, telemetry: &Telemetry) -> Self {
         Contour {
             output: Smoother::new(&params.output),

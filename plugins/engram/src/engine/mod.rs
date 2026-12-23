@@ -347,6 +347,10 @@ impl Plugin for Engram {
     const CPU_BUDGET: Budget = Budget::per_channel(6_100.0);
     type Params = EngramParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<EngramParams>, telemetry: &Telemetry) -> Self {
         Self {
             smoothers: Smoothers::new(params),

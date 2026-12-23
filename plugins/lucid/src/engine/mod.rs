@@ -97,6 +97,10 @@ impl Plugin for Lucid {
     const CPU_BUDGET: Budget = Budget::per_channel(250.0);
     type Params = LucidParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<LucidParams>, telemetry: &Telemetry) -> Self {
         telemetry.claim_capture();
         Lucid {

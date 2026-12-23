@@ -108,6 +108,10 @@ impl Plugin for Revenant {
     const CPU_BUDGET: Budget = Budget::per_channel(700.0);
     type Params = RevenantParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<RevenantParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

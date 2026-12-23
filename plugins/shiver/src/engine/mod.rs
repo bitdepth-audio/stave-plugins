@@ -116,6 +116,10 @@ impl Plugin for Shiver {
     const CPU_BUDGET: Budget = Budget::per_channel(300.0);
     type Params = ShiverParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<ShiverParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

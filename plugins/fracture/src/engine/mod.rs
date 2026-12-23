@@ -135,6 +135,10 @@ impl Plugin for Fracture {
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
     type Params = FractureParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<FractureParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

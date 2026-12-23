@@ -347,6 +347,10 @@ impl Plugin for Anvil {
     const STATE_VERSION: u32 = 2;
     type Params = AnvilParameters;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(parameters: &Arc<AnvilParameters>, telemetry: &Telemetry) -> Self {
         let taps = AnvilTaps::new(telemetry);
         let cab_changes = Tap::register(telemetry, AnvilTaps::CAB);

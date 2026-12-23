@@ -91,6 +91,10 @@ impl Plugin for Aeolian {
     const CPU_BUDGET: Budget = Budget::per_channel(1_200.0);
     type Params = AeolianParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<AeolianParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

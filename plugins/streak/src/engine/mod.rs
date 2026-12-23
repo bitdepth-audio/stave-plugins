@@ -169,6 +169,10 @@ impl Plugin for Streak {
     const CPU_BUDGET: Budget = Budget::per_channel(160.0);
     type Params = StreakParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<StreakParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),

@@ -105,6 +105,10 @@ impl Plugin for Worldline {
         ..Info::EFFECT
     };
     type Params = WorldlineParams;
+
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
     /// The read kernel widens with the rate: a catch-up an octave up
     /// (rate 4) is the costliest frame.
     const CPU_BUDGET: Budget = Budget::per_channel(1_000.0);

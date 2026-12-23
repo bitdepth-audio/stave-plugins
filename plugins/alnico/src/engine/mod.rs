@@ -95,6 +95,10 @@ impl Plugin for Alnico {
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
     type Params = AlnicoParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<AlnicoParams>, telemetry: &Telemetry) -> Self {
         Self { output: Smoother::new(&params.output), params: params.clone(), neck: Neck::new(params, telemetry) }
     }

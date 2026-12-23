@@ -103,6 +103,10 @@ impl Plugin for MultibandComp {
     const CPU_BUDGET: Budget = Budget::per_channel(2_300.0);
     type Params = MbParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<MbParams>, telemetry: &Telemetry) -> Self {
         telemetry.claim_capture();
         Self {

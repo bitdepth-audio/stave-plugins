@@ -156,6 +156,7 @@ impl Default for TimberParams {
                 .default(0.0)
                 .unit(Unit::Db)
                 .group("Output")
+                .role(Role::Gain)
                 .smooth(Smooth::ms(5.0)),
             bypass: BoolParam::bypass(ParamId(2), "bypass").group("Output"),
             circuit: FloatParam::new(ParamId(3), "circuit", Range::linear(0.0, 1.0))
@@ -187,6 +188,7 @@ impl Default for TimberParams {
                 .default(0.24)
                 .unit(Unit::Percent)
                 .group("Mics")
+                .role(Role::Mix)
                 .smooth(Smooth::Off),
             size: FloatParam::new(ParamId(9), "size", Range::linear(0.0, 1.0))
                 .default(0.38)
@@ -212,6 +214,7 @@ impl Default for TimberParams {
                 .default(0.0)
                 .unit(Unit::Plain { decimals: 2 })
                 .group("Output")
+                .role(Role::Tone)
                 .smooth(Smooth::Off),
             smash: FloatParam::new(ParamId(14), "smash", Range::linear(0.0, 1.0))
                 .default(0.22)

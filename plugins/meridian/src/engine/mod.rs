@@ -115,6 +115,10 @@ impl Plugin for Meridian {
     };
     type Params = MeridianParams;
 
+    fn controls(params: &Self::Params) -> stave::Controls {
+        stave::Controls::from_params(params)
+    }
+
     fn new(params: &Arc<MeridianParams>, telemetry: &Telemetry) -> Self {
         Self {
             controls: Controls::new(params),
