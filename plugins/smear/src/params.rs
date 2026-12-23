@@ -1,12 +1,17 @@
 //! Smear's parameter identity — ids are forever (1–12). The garden's
-//! controls glide slowly (50 ms) so the field drifts rather than steps;
-//! the excitation and tone controls at 20 ms, the gains at 5 ms.
+//! continuous controls glide slowly (50 ms) so the field drifts rather than steps;
+//! drive and tone glide at 20 ms, the gains at 5 ms. Seed is a stepped choice.
 
 use stave::prelude::*;
 
+param_enum! {
+    /// Input excitation in twenty-five percent steps. Seed is a host choice, not a ramp.
+    pub const SEED_LEVELS: SeedLevel = ["0%", "25%", "50%", "75%", "100%"];
+}
+
 #[derive(Params)]
 pub struct SmearParams {
-    pub seed: FloatParam,
+    pub seed: EnumParam<SeedLevel>,
     pub smear: FloatParam,
     pub bloom: FloatParam,
     pub decay: FloatParam,
@@ -29,7 +34,7 @@ impl Default for SmearParams {
                 .smooth(Smooth::ms(ms))
         };
         Self {
-            seed: unit01(1, "seed", 0.5, "Garden", 20.0),
+            seed: EnumParam::new(ParamId(1), "seed", SeedLevel(2)).group("Garden"),
             smear: unit01(2, "smear", 0.35, "Garden", 50.0),
             bloom: unit01(3, "bloom", 0.3, "Garden", 50.0),
             decay: unit01(4, "decay", 0.55, "Garden", 50.0),

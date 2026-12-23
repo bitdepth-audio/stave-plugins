@@ -71,9 +71,17 @@ pub fn face(p: &SmearParams) -> Face {
         .animated_while(|f| f.tap(SmearTaps::IO_OUT) > SILENT_DB)
         .node();
     let top = row(vec![
-        column(vec![Meter::db(SmearTaps::IO_IN).label("IN").height(150.0).node()]).align(Align::Center),
+        column(vec![Meter::db(SmearTaps::IO_IN)
+            .label("IN")
+            .height(150.0)
+            .node()])
+        .align(Align::Center),
         garden_view,
-        column(vec![Meter::db(SmearTaps::IO_OUT).label("OUT").height(150.0).node()]).align(Align::Center),
+        column(vec![Meter::db(SmearTaps::IO_OUT)
+            .label("OUT")
+            .height(150.0)
+            .node()])
+        .align(Align::Center),
     ])
     .gap(row_gap)
     .align(Align::Center)
@@ -82,7 +90,7 @@ pub fn face(p: &SmearParams) -> Face {
     let knobs = |ks: Vec<FaceNode>| row(ks).gap(gap).align(Align::Center);
     let garden = Plate::titled("GARDEN").around(
         row(vec![
-            Knob::new(p.seed.bind()).huge().node(),
+            Selector::new(p.seed.bind()).node(),
             Knob::new(p.smear.bind()).huge().node(),
             Knob::new(p.bloom.bind()).huge().node(),
             Knob::new(p.decay.bind()).huge().node(),

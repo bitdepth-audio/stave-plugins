@@ -8,7 +8,11 @@ use stave_test::face::{dy, FaceDriver, Key};
 fn dragging_seed_up_drives_the_garden_harder() {
     let mut ui = FaceDriver::of::<Smear>();
     ui.press("seed").move_to(dy(-55.0));
-    assert!((ui.value("seed") - 0.75).abs() < 1e-9, "a quarter of the travel: {}", ui.value("seed"));
+    assert!(
+        ui.value("seed") > 2.0,
+        "an upward drag selects more excitation: {}",
+        ui.value("seed")
+    );
     ui.release().exit();
     ui.assert_bracketed();
 }
@@ -50,7 +54,11 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
         seed ^= seed << 5;
         (seed as f32 / u32::MAX as f32 - 0.5) * 0.5
     };
-    assert_eq!(ui.update(2.0, &mut canvas), Damage::Full, "the first frame paints the face");
+    assert_eq!(
+        ui.update(2.0, &mut canvas),
+        Damage::Full,
+        "the first frame paints the face"
+    );
     for frame in 0..60 {
         let block: Vec<f32> = (0..800).map(|_| noise()).collect();
         for input in harness.inputs_mut() {
@@ -61,7 +69,11 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
         match ui.update(2.0, &mut canvas) {
             Damage::Parts(patches) => {
                 let area: f64 = patches.iter().map(|r| r.w * r.h).sum();
-                assert!(area < 0.4 * w * h, "frame {frame}: repainted {area:.0} of {:.0} pt²", w * h);
+                assert!(
+                    area < 0.4 * w * h,
+                    "frame {frame}: repainted {area:.0} of {:.0} pt²",
+                    w * h
+                );
             }
             other => panic!("frame {frame}: a playing garden repaints its patches, not {other:?}"),
         }

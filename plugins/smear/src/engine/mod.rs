@@ -7,7 +7,7 @@ use stave::prelude::*;
 mod garden;
 use garden::*;
 
-use crate::params::SmearParams;
+use crate::params::{SeedLevel, SmearParams};
 
 /// Declared observation points: the editor's IN/OUT meters
 /// read these wires (dB peaks per block).
@@ -17,12 +17,11 @@ pub struct SmearTaps {
     pub io_out: Tap,
 }
 
-/// One [`Smoother`] per knob: every control glides (the garden's at
-/// 50 ms, the excitation and tone at 20 ms, the gains at 5 ms).
+/// One [`Smoother`] per continuous knob (the garden's at 50 ms, drive
+/// and tone at 20 ms, the gains at 5 ms). Seed is stepped separately.
 #[derive(Smoothers)]
 #[smoothers(params = SmearParams, frame = Values)]
 struct Controls {
-    seed: Smoother,
     smear: Smoother,
     bloom: Smoother,
     decay: Smoother,
@@ -38,7 +37,6 @@ struct Controls {
 
 /// One frame of the controls' values.
 struct Values {
-    seed: f32,
     smear: f32,
     bloom: f32,
     decay: f32,
@@ -62,6 +60,7 @@ pub struct Smear {
     chans: PerChannel<ChanState, MAX_CHANS>,
     ctrl_phase: usize,
     decay_pole: f32,
+    seed_steps: Steps<SeedLevel>,
 
     controls: Controls,
     params: Arc<SmearParams>,
@@ -100,7 +99,8 @@ impl Plugin for Smear {
         name: "Smear",
         vendor: "Bitdepth Audio",
         url: "",
-        description: "Sympathetic Garden — self-tuning resonator field; smear blooms across pitches.",
+        description:
+            "Sympathetic Garden — self-tuning resonator field; smear blooms across pitches.",
         features: &[Feature::AudioEffect, Feature::Reverb, Feature::Stereo],
         ..Info::EFFECT
     };
@@ -114,7 +114,12 @@ impl Plugin for Smear {
     /// stereo pair is bit-pinned through it.
     const LAYOUTS: &'static [Layout] = &[
         Layout::STEREO,
-        Layout { input: Some(Channels::Surround51), output: Channels::Surround51, aux_in: &[], aux_out: &[] },
+        Layout {
+            input: Some(Channels::Surround51),
+            output: Channels::Surround51,
+            aux_in: &[],
+            aux_out: &[],
+        },
     ];
     type Params = SmearParams;
 
@@ -140,6 +145,7 @@ impl Plugin for Smear {
             }),
             ctrl_phase: 0,
             decay_pole: tone_decay_pole(48_000.0, params.tone.value()),
+            seed_steps: Steps::new(&params.seed),
             controls: Controls::new(params),
             params: params.clone(),
         }
@@ -153,6 +159,7 @@ impl Plugin for Smear {
         }
         self.ctrl_phase = 0;
         self.decay_pole = tone_decay_pole(sample_rate, self.params.tone.value());
+        self.seed_steps = Steps::new(&self.params.seed);
         self.controls.prepare(env);
         self.cost.prepare(sample_rate);
         for c in self.chans.iter_mut() {
@@ -171,6 +178,9 @@ impl Plugin for Smear {
 
     fn process(&mut self, block: &mut Block<'_>) {
         let mut ramps = self.controls.ramp(block, &self.params);
+        let mut seed = self.seed_steps.value().0 as f32 * 0.25;
+        let mut seed_changes = self.seed_steps.changes(block, &self.params.seed);
+        let mut next_seed = seed_changes.next();
         let sample_rate = self.sample_rate;
         let (gardens, ctrl_phase, cached_pole) =
             (&mut self.chans, &mut self.ctrl_phase, &mut self.decay_pole);
@@ -180,90 +190,102 @@ impl Plugin for Smear {
         let norm = 14.0 / (N_RES as f32).sqrt();
 
         let frames = block.frames();
-        let peaks = self.cost.measure(frames, || block.lanes::<MAX_CHANS>().run(|frame| {
-            let v = ramps.next();
-            let out_lin = db_to_amp(v.output);
-            // Control-rate update: coefficients + tuning drift.
-            if *ctrl_phase == 0 {
-                *cached_pole = tone_decay_pole(sample_rate, v.tone);
-                let depth = v.depth;
-                for (ci, c) in gardens.iter_mut().enumerate() {
-                    c.update_coeffs(sample_rate, v.decay, v.motion, v.flux);
-                    // DEPTH widens the image by detuning the gardens
-                    // apart — a per-lane spread map (L/R the classic
-                    // pair, rears wider, C/LFE anchored). The stereo
-                    // entries reproduce the historical arithmetic
-                    // bit-exactly (1 − x ≡ 1 + (−1)·x).
-                    if depth > 0.0 {
-                        const SPREAD: [f32; MAX_CHANS] = [-1.0, 1.0, 0.0, 0.0, -1.6, 1.6];
-                        let widen = 1.0 + SPREAD[ci] * (depth * 0.004);
-                        if SPREAD[ci] != 0.0 {
-                            for d in c.detune.iter_mut() {
-                                *d *= widen;
+        let peaks = self.cost.measure(frames, || {
+            block.lanes::<MAX_CHANS>().run(|frame| {
+                while next_seed.is_some_and(|change| change.frame <= frame.index()) {
+                    seed = next_seed.expect("checked seed step").value.0 as f32 * 0.25;
+                    next_seed = seed_changes.next();
+                }
+                let v = ramps.next();
+                let out_lin = db_to_amp(v.output);
+                // Control-rate update: coefficients + tuning drift.
+                if *ctrl_phase == 0 {
+                    *cached_pole = tone_decay_pole(sample_rate, v.tone);
+                    let depth = v.depth;
+                    for (ci, c) in gardens.iter_mut().enumerate() {
+                        c.update_coeffs(sample_rate, v.decay, v.motion, v.flux);
+                        // DEPTH widens the image by detuning the gardens
+                        // apart — a per-lane spread map (L/R the classic
+                        // pair, rears wider, C/LFE anchored). The stereo
+                        // entries reproduce the historical arithmetic
+                        // bit-exactly (1 − x ≡ 1 + (−1)·x).
+                        if depth > 0.0 {
+                            const SPREAD: [f32; MAX_CHANS] = [-1.0, 1.0, 0.0, 0.0, -1.6, 1.6];
+                            let widen = 1.0 + SPREAD[ci] * (depth * 0.004);
+                            if SPREAD[ci] != 0.0 {
+                                for d in c.detune.iter_mut() {
+                                    *d *= widen;
+                                }
                             }
                         }
                     }
                 }
-            }
-            *ctrl_phase = (*ctrl_phase + 1) % CTRL_INTERVAL;
+                *ctrl_phase = (*ctrl_phase + 1) % CTRL_INTERVAL;
 
-            // Coupling/feedback gains, scaled so the network of
-            // mutually-exciting resonators stays stable.
-            let smear = v.smear * 0.35;
-            let bloom = v.bloom * 0.5;
-            let shimmer = v.shimmer * 0.4;
-            let drive = v.drive;
-            let drive_k = 1.0 + drive * 6.0;
-            let exc_gain = v.seed * 0.6;
-            let inv_drive_sqrt = if drive > 0.0 { 1.0 / drive_k.sqrt() } else { 1.0 };
-            let is_48k = (sample_rate - 48_000.0).abs() < 1.0;
-            let decay_pole = if is_48k { v.tone * 0.9 } else { *cached_pole };
-            let lp = 1.0 - decay_pole;
+                // Coupling/feedback gains, scaled so the network of
+                // mutually-exciting resonators stays stable.
+                let smear = v.smear * 0.35;
+                let bloom = v.bloom * 0.5;
+                let shimmer = v.shimmer * 0.4;
+                let drive = v.drive;
+                let drive_k = 1.0 + drive * 6.0;
+                let exc_gain = seed * 0.6;
+                let inv_drive_sqrt = if drive > 0.0 {
+                    1.0 / drive_k.sqrt()
+                } else {
+                    1.0
+                };
+                let is_48k = (sample_rate - 48_000.0).abs() < 1.0;
+                let decay_pole = if is_48k { v.tone * 0.9 } else { *cached_pole };
+                let lp = 1.0 - decay_pole;
 
-            for c in 0..frame.lanes() {
-                let dry = frame.input(c);
-                let g = &mut gardens[c];
+                for c in 0..frame.lanes() {
+                    let dry = frame.input(c);
+                    let g = &mut gardens[c];
 
-                let mut wet = 0.0f32;
-                for i in 0..N_RES {
-                    // Sympathetic excitation: dry input + energy blooming in
-                    // from neighbouring semitones (smear), an octave below
-                    // (shimmer), and the resonator's own regeneration
-                    // (bloom). Coupling reads the PREVIOUS sample's outputs.
-                    let lo = if i > 0 { g.out_prev[i - 1] } else { 0.0 };
-                    let hi = if i + 1 < N_RES {
-                        g.out_prev[i + 1]
-                    } else {
-                        0.0
-                    };
-                    let oct = if i >= 12 { g.out_prev[i - 12] } else { 0.0 };
-                    let mut exc =
-                        dry * exc_gain + smear * (lo + hi) + shimmer * oct + bloom * g.out_prev[i];
+                    let mut wet = 0.0f32;
+                    for i in 0..N_RES {
+                        // Sympathetic excitation: dry input + energy blooming in
+                        // from neighbouring semitones (smear), an octave below
+                        // (shimmer), and the resonator's own regeneration
+                        // (bloom). Coupling reads the PREVIOUS sample's outputs.
+                        let lo = if i > 0 { g.out_prev[i - 1] } else { 0.0 };
+                        let hi = if i + 1 < N_RES {
+                            g.out_prev[i + 1]
+                        } else {
+                            0.0
+                        };
+                        let oct = if i >= 12 { g.out_prev[i - 12] } else { 0.0 };
+                        let mut exc = dry * exc_gain
+                            + smear * (lo + hi)
+                            + shimmer * oct
+                            + bloom * g.out_prev[i];
 
-                    // DRIVE — soft saturation in the excitation path adds
-                    // warmth and tames the regenerative feedback.
-                    if drive > 0.0 {
-                        exc = (exc * drive_k).tanh() * inv_drive_sqrt;
+                        // DRIVE — soft saturation in the excitation path adds
+                        // warmth and tames the regenerative feedback.
+                        if drive > 0.0 {
+                            exc = (exc * drive_k).tanh() * inv_drive_sqrt;
+                        }
+
+                        let y = g.a1[i] * g.y1[i] - g.a2[i] * g.y2[i] + g.b0[i] * exc;
+                        let y = y + DENORM - DENORM; // denormal guard
+                        g.y2[i] = g.y1[i];
+                        g.y1[i] = y;
+                        g.out_cur[i] = y;
+                        wet += y;
                     }
+                    core::mem::swap(&mut g.out_prev, &mut g.out_cur);
 
-                    let y = g.a1[i] * g.y1[i] - g.a2[i] * g.y2[i] + g.b0[i] * exc;
-                    let y = y + DENORM - DENORM; // denormal guard
-                    g.y2[i] = g.y1[i];
-                    g.y1[i] = y;
-                    g.out_cur[i] = y;
-                    wet += y;
+                    let wet = soft_clip(wet * norm);
+
+                    // TONE: one-pole HF damping (sample-rate invariant).
+                    g.tone_state = g.tone_state * decay_pole + wet * lp;
+                    let wet = g.tone_state;
+
+                    frame.write(c, dry + (wet * out_lin - dry) * v.mix);
                 }
-                core::mem::swap(&mut g.out_prev, &mut g.out_cur);
-
-                let wet = soft_clip(wet * norm);
-
-                // TONE: one-pole HF damping (sample-rate invariant).
-                g.tone_state = g.tone_state * decay_pole + wet * lp;
-                let wet = g.tone_state;
-
-                frame.write(c, dry + (wet * out_lin - dry) * v.mix);
-            }
-        }));
+            })
+        });
         let db = |p: f32| 20.0 * f64::from(p.max(1e-6)).log10();
         self.taps.io_in.set(db(peaks.input));
         self.taps.io_out.set(db(peaks.output));

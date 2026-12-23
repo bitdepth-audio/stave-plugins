@@ -2,7 +2,9 @@
 //!
 //! Run: cargo test -p stave-smear-vst3 --release --test garden -- --nocapture
 
-use stave_smear_vst3::Smear;
+use stave::params::{ParamId, Params};
+use stave::process::{ParamChange, ParamChangeKind};
+use stave_smear_vst3::{Smear, SmearParams};
 use stave_test::PluginHarness;
 
 const SR: f32 = 48_000.0;
@@ -13,9 +15,12 @@ const BLOCK: usize = 256;
 fn render(total_secs: f32, tone_secs: f32, params: &[(&str, f32)]) -> (Vec<f32>, Vec<f32>) {
     let mut h = params
         .iter()
-        .fold(PluginHarness::<Smear>::builder().sample_rate(SR).block_size(BLOCK), |b, (k, v)| {
-            b.set(k, f64::from(*v))
-        })
+        .fold(
+            PluginHarness::<Smear>::builder()
+                .sample_rate(SR)
+                .block_size(BLOCK),
+            |b, (k, v)| b.set(k, f64::from(*v)),
+        )
         .build();
     let total = (total_secs * SR) as usize;
     let tone = (tone_secs * SR) as usize;
@@ -113,7 +118,7 @@ fn stable_at_extreme_settings() {
         6.0,
         3.0,
         &[
-            ("seed", 1.0),
+            ("seed", 4.0),
             ("smear", 1.0),
             ("bloom", 1.0),
             ("decay", 1.0),
@@ -167,4 +172,59 @@ fn responds_to_input_pitch() {
         (peak_hz - 220.0).abs() < 15.0,
         "peak not at input pitch: {peak_hz:.1} Hz"
     );
+}
+
+#[test]
+fn repeated_unchanged_seed_events_are_inert() {
+    let mut baseline = PluginHarness::<Smear>::builder()
+        .sample_rate(SR)
+        .block_size(BLOCK)
+        .set("seed", 5.0)
+        .build();
+    let mut repeated = PluginHarness::<Smear>::builder()
+        .sample_rate(SR)
+        .block_size(BLOCK)
+        .set("seed", 5.0)
+        .build();
+    let input: Vec<f32> = (0..BLOCK)
+        .map(|i| (core::f32::consts::TAU * 220.0 * i as f32 / SR).sin() * 0.4)
+        .collect();
+    for harness in [&mut baseline, &mut repeated] {
+        harness.set_input(0, &input);
+        harness.set_input(1, &input);
+    }
+    baseline.process(&[]);
+    repeated.process_with(
+        &[
+            ParamChange {
+                id: ParamId(1),
+                frame: 0,
+                value: 5.0,
+                kind: ParamChangeKind::Value,
+            },
+            ParamChange {
+                id: ParamId(1),
+                frame: 128,
+                value: 5.0,
+                kind: ParamChangeKind::Value,
+            },
+            ParamChange {
+                id: ParamId(1),
+                frame: 255,
+                value: 5.0,
+                kind: ParamChangeKind::Value,
+            },
+        ],
+        &[],
+    );
+    assert_eq!(baseline.outputs(), repeated.outputs());
+}
+
+#[test]
+fn seed_is_a_stepped_choice_instead_of_a_continuous_ramp() {
+    let params = SmearParams::default();
+    let seed = params.by_name("seed").expect("seed parameter");
+    assert_eq!(seed.step_count(), 5);
+    assert_eq!(seed.step_name(2), Some("50%"));
+    assert_eq!(seed.value(), 2.0);
 }

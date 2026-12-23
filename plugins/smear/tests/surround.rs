@@ -18,7 +18,12 @@ const BLOCKS: usize = 32;
 fn render(lanes: usize, sig: impl Fn(usize, usize) -> f32) -> Vec<Vec<f32>> {
     let layout = match lanes {
         2 => Layout::STEREO,
-        _ => Layout { input: Some(Channels::Surround51), output: Channels::Surround51, aux_in: &[], aux_out: &[] },
+        _ => Layout {
+            input: Some(Channels::Surround51),
+            output: Channels::Surround51,
+            aux_in: &[],
+            aux_out: &[],
+        },
     };
     let mut h = [
         ("seed", 0.7),
@@ -30,7 +35,10 @@ fn render(lanes: usize, sig: impl Fn(usize, usize) -> f32) -> Vec<Vec<f32>> {
     ]
     .into_iter()
     .fold(
-        PluginHarness::<Smear>::builder().sample_rate(FS).block_size(BLOCK).layout(layout),
+        PluginHarness::<Smear>::builder()
+            .sample_rate(FS)
+            .block_size(BLOCK)
+            .layout(layout),
         |b, (n, v)| b.set(n, v),
     )
     .build();
