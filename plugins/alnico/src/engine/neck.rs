@@ -3,13 +3,13 @@
 //! touches. MIDI arrives here as events; a sample of DI voltage leaves.
 
 use super::fretboard::{
-    tuning_offsets, Build, Hand, Placement, StringState, KEYSWITCH_TOP, KEY_HAMMER, KEY_PALM_MUTE, KEY_SLIDE,
-    MAX_STRINGS,
+    Build, Hand, KEY_HAMMER, KEY_PALM_MUTE, KEY_SLIDE, KEYSWITCH_TOP, MAX_STRINGS, Placement,
+    StringState, tuning_offsets,
 };
-use super::pickup::{flux, Circuit, CircuitFilter};
-use super::string::{fit_dispersion, Damping, Pluck, Setting};
+use super::pickup::{Circuit, CircuitFilter, flux};
+use super::string::{Damping, Pluck, Setting, fit_dispersion};
 use super::voice::{Pending, Voice};
-use super::{build_of, AlnicoTaps};
+use super::{AlnicoTaps, build_of};
 
 use stave::prelude::*;
 use stave::{EventKind, NoteKind};
@@ -143,8 +143,15 @@ impl Neck {
     fn design_circuit(&mut self) {
         let p = &*self.params;
         let build = build_of(p.instrument.value());
-        let coil = if p.coil.value() == Coil(1) { &build.humbucker } else { &build.single };
-        self.circuit.design(&Circuit::new(coil, f64::from(self.cable_now), f64::from(self.tone_now)), self.fs);
+        let coil = if p.coil.value() == Coil(1) {
+            &build.humbucker
+        } else {
+            &build.single
+        };
+        self.circuit.design(
+            &Circuit::new(coil, f64::from(self.cable_now), f64::from(self.tone_now)),
+            self.fs,
+        );
     }
 
     /// Tone and cable glide (~10 ms) so turning them never clicks: the
@@ -155,7 +162,13 @@ impl Neck {
             return;
         }
         let k = 1.0 - (-(GLIDE_EVERY as f64) / (0.01 * self.fs)).exp() as f32;
-        let step = |now: f32, to: f32, eps: f32| if (to - now).abs() < eps { to } else { now + k * (to - now) };
+        let step = |now: f32, to: f32, eps: f32| {
+            if (to - now).abs() < eps {
+                to
+            } else {
+                now + k * (to - now)
+            }
+        };
         self.tone_now = step(self.tone_now, tone, 1e-3);
         self.cable_now = step(self.cable_now, cable, 1e-3);
         self.design_circuit();
@@ -192,7 +205,7 @@ impl Neck {
         if m > 0.0 {
             f_hi = 2_000.0 + (700.0 - 2_000.0) * m;
             let lerp = |a: f64, b: f64| (a.ln() + (b.ln() - a.ln()) * m).exp();
-                        t_lo = lerp(t_lo, MUTED_T60.min(t_lo));
+            t_lo = lerp(t_lo, MUTED_T60.min(t_lo));
             t_hi = lerp(t_hi, 0.6f64.min(t_hi));
         }
         if released {
@@ -200,7 +213,11 @@ impl Neck {
             t_lo = t_lo.min(rel);
             t_hi = t_hi.min(0.5 * rel);
         }
-        Damping { t_lo, t_hi: t_hi.min(t_lo * 0.98), f_hi }
+        Damping {
+            t_lo,
+            t_hi: t_hi.min(t_lo * 0.98),
+            f_hi,
+        }
     }
 
     fn hz_of(&self, s: usize, fret: i16) -> f64 {
@@ -216,7 +233,12 @@ impl Neck {
         v.hz = hz;
         v.fret = fret;
         v.released = false;
-        v.string.set(&Setting { hz, dispersion, damping, detune_cents });
+        v.string.set(&Setting {
+            hz,
+            dispersion,
+            damping,
+            detune_cents,
+        });
     }
 
     /// Strike string `s` (already fretted) at `velocity`.
@@ -235,12 +257,18 @@ impl Neck {
         let vib_len = build.scale_mm * (-f64::from(fret) / 12.0).exp2();
         let beta = ((pluck_mm / vib_len) as f32 * (1.0 + 0.4 * vary * r[0])).clamp(0.02, 0.5);
         let v = velocity.clamp(0.0, 1.0);
-        let amplitude = (0.1 + 0.9 * v.powf(1.3)) * (0.45 * vary * r[1]).exp() * (1.0 - 0.15 * mute);
+        let amplitude =
+            (0.1 + 0.9 * v.powf(1.3)) * (0.45 * vary * r[1]).exp() * (1.0 - 0.15 * mute);
         let period = (self.fs / self.voices[s].hz) as f32;
         let contact_mm = if finger { 16.0 } else { 3.2 - 2.4 * bite };
         let spatial = contact_mm / vib_len as f32 * period * 0.5;
-        let release_s = if finger { 0.0018 * (2.0 - 1.6 * v) } else { (0.0009 - 0.0008 * bite) * (2.6 - 2.5 * v) };
-        let width = (spatial + release_s * self.fs as f32) * (1.2 * vary * r[2]).exp() * (1.0 + 0.8 * mute);
+        let release_s = if finger {
+            0.0018 * (2.0 - 1.6 * v)
+        } else {
+            (0.0009 - 0.0008 * bite) * (2.6 - 2.5 * v)
+        };
+        let width =
+            (spatial + release_s * self.fs as f32) * (1.2 * vary * r[2]).exp() * (1.0 + 0.8 * mute);
         let angle = if finger { 1.0 } else { 0.55 } + 0.3 * vary * r[3];
         let ringing = self.voices[s].active && self.voices[s].level > 1e-4;
         // Fast picking alternates down and up: an upstroke meets the
@@ -250,13 +278,34 @@ impl Neck {
             && !self.voices[s].up
             && self.voices[s].picked_at > 0
             && self.now.saturating_sub(self.voices[s].picked_at) < (0.3 * self.fs) as u64;
-        let (beta, amplitude, width) = if up { (beta * 0.85, amplitude * 0.85, width * 0.7) } else { (beta, amplitude, width) };
+        let (beta, amplitude, width) = if up {
+            (beta * 0.85, amplitude * 0.85, width * 0.7)
+        } else {
+            (beta, amplitude, width)
+        };
         let angle = if up { -angle } else { angle };
-        let keep = if ringing { if finger { 0.12 } else { 0.06 } } else { 1.0 };
-        let scrape = if wound && !finger { 0.05 * v * (0.3 + bite) * (1.0 + 0.5 * vary * r[4]) } else { 0.0 };
+        let keep = if ringing {
+            if finger { 0.12 } else { 0.06 }
+        } else {
+            1.0
+        };
+        let scrape = if wound && !finger {
+            0.05 * v * (0.3 + bite) * (1.0 + 0.5 * vary * r[4])
+        } else {
+            0.0
+        };
         let glide = build.attack_glide_cents * v * v * (1.0 + 0.3 * vary * r[5]);
         let voice = &mut self.voices[s];
-        voice.string.pluck(&Pluck { beta, amplitude, width, angle, keep, scrape });
+        let catch_samples = ((if finger { 0.003 } else { 0.0015 }) * self.fs) as u32;
+        voice.string.pluck(&Pluck {
+            beta,
+            amplitude,
+            width,
+            angle,
+            keep,
+            catch_samples,
+            scrape,
+        });
         voice.attack_cents = glide;
         voice.active = true;
         voice.velocity = v;
@@ -276,6 +325,7 @@ impl Neck {
             width: 0.02 * period + 0.0008 * self.fs as f32,
             angle: 0.3,
             keep: 1.0,
+            catch_samples: 1,
             scrape: 0.0,
         });
         voice.active = true;
@@ -289,7 +339,10 @@ impl Neck {
         let build = self.build();
         let v = &mut self.voices[s];
         let len = build.scale_mm * (-f64::from(v.fret) / 12.0).exp2();
-        let gammas = [(self.pickup_mm[0] / len) as f32, (self.pickup_mm[1] / len) as f32];
+        let gammas = [
+            (self.pickup_mm[0] / len) as f32,
+            (self.pickup_mm[1] / len) as f32,
+        ];
         let d = v.string.sense(&gammas, self.coils);
         for c in 0..self.coils {
             v.last_flux[c] = flux(d[c], build.reach);
@@ -342,12 +395,15 @@ impl Neck {
         });
         let window = (CHORD_WINDOW_S * self.fs) as u64;
         let Some(Placement { string: s, fret }) =
-            self.hand.place(key, &self.open[..n], frets, &states[..n], self.now, window)
+            self.hand
+                .place(key, &self.open[..n], frets, &states[..n], self.now, window)
         else {
             return;
         };
         // Strum: notes landing together spread out like a downstroke.
-        if self.now.saturating_sub(self.last_on) < window && self.now >= window.min(self.last_on + window) {
+        if self.now.saturating_sub(self.last_on) < window
+            && self.now >= window.min(self.last_on + window)
+        {
             self.chord_rank += 1;
         } else {
             self.chord_rank = 0;
@@ -357,7 +413,8 @@ impl Neck {
         let jitter = 1.0 + 0.3 * vary * self.rand();
         let strum = (f64::from(p.strum.value()) * 0.001 * self.fs) as f32 * jitter;
         let countdown = (self.chord_rank as f32 * strum).max(0.0) as u32;
-        let detune = (0.5 + 1.5 * (0.5 + 0.5 * self.rand())) * if self.rand() > 0.0 { 1.0 } else { -1.0 };
+        let detune =
+            (0.5 + 1.5 * (0.5 + 0.5 * self.rand())) * if self.rand() > 0.0 { 1.0 } else { -1.0 };
         let v = &mut self.voices[s];
         // The new note owns the string: whatever it held is let go.
         v.depth = 0;
@@ -369,7 +426,10 @@ impl Neck {
             self.fret_string(s, fret, detune);
             self.pick(s, velocity);
         } else {
-            v.pending = Some(Pending { countdown, velocity });
+            v.pending = Some(Pending {
+                countdown,
+                velocity,
+            });
             v.fret = fret;
             v.velocity = velocity;
             // Retuned when the pick lands (the old note rings until then).
@@ -399,7 +459,11 @@ impl Neck {
             v.slide_st = (12.0 * (old_hz / new_hz).log2()) as f32;
             v.slide_step = v.slide_st / (0.002 * self.fs) as f32;
             let up = new_hz > old_hz;
-            let amp = if up { 0.08 + 0.18 * velocity } else { 0.1 + 0.2 * v.velocity };
+            let amp = if up {
+                0.08 + 0.18 * velocity
+            } else {
+                0.1 + 0.2 * v.velocity
+            };
             self.tap(s, amp, 0.06);
         }
     }
@@ -496,7 +560,11 @@ impl Neck {
             if !self.voices[s].active || self.voices[s].pending.is_some() {
                 continue;
             }
-            let (hz, fret, rel) = (self.voices[s].hz, self.voices[s].fret, self.voices[s].released);
+            let (hz, fret, rel) = (
+                self.voices[s].hz,
+                self.voices[s].fret,
+                self.voices[s].released,
+            );
             let damping = self.ring_times(s, hz, fret, rel);
             self.voices[s].string.set_damping(damping);
         }
@@ -505,7 +573,9 @@ impl Neck {
     /// Fire any strummed picks due this sample.
     fn due(&mut self, n: usize) {
         for s in 0..n {
-            let Some(mut pending) = self.voices[s].pending else { continue };
+            let Some(mut pending) = self.voices[s].pending else {
+                continue;
+            };
             if pending.countdown > 0 {
                 pending.countdown -= 1;
                 self.voices[s].pending = Some(pending);
@@ -537,7 +607,9 @@ impl Neck {
         attack_decay: f32,
     ) -> f32 {
         self.due(n);
-        let bend_target = self.expression.bend_semitones(f64::from(self.params.bend.value().round())) as f32;
+        let bend_target =
+            self.expression
+                .bend_semitones(f64::from(self.params.bend.value().round())) as f32;
         self.bend_st += glide * (bend_target - self.bend_st);
         if (bend_target - self.bend_st).abs() < 1e-5 {
             self.bend_st = bend_target;
@@ -649,7 +721,13 @@ impl Neck {
     /// One output sample (the circuit's voltage, before the trim),
     /// after the events due at it.
     #[inline]
-    pub(super) fn sample(&mut self, events: &[stave::Event], next: &mut usize, i: usize, active: &mut bool) -> f32 {
+    pub(super) fn sample(
+        &mut self,
+        events: &[stave::Event],
+        next: &mut usize,
+        i: usize,
+        active: &mut bool,
+    ) -> f32 {
         while *next < events.len() && events[*next].frame <= i {
             let e = events[*next];
             self.handle(&e);
@@ -657,7 +735,11 @@ impl Neck {
             *active = true;
         }
         // The palm, from the knob or the keyswitch.
-        let mute = if self.ks_mute { 1.0 } else { self.params.mute.value() };
+        let mute = if self.ks_mute {
+            1.0
+        } else {
+            self.params.mute.value()
+        };
         if (mute - self.mute).abs() > 0.01 {
             self.mute = mute;
             self.redamp();
@@ -682,8 +764,12 @@ impl Neck {
             1.0 - (-1.0 / (0.005 * fs)).exp(),
             (-1.0 / (0.06 * fs)).exp(),
         );
-        let y = self.circuit.tick(emf * 48_000.0 / fs * OUT_GAIN * build.level);
-        let sounding = self.voices[..n].iter().any(|v| v.active || v.pending.is_some());
+        let y = self
+            .circuit
+            .tick(emf * 48_000.0 / fs * OUT_GAIN * build.level);
+        let sounding = self.voices[..n]
+            .iter()
+            .any(|v| v.active || v.pending.is_some());
         if !sounding && self.circuit.quiet() {
             self.circuit.reset();
             *active = false;
@@ -696,7 +782,10 @@ impl Neck {
         let n = self.build().strings.len();
         for s in 0..MAX_STRINGS {
             let (fret, level) = if s < n && self.voices[s].active {
-                (f64::from(self.voices[s].fret) / 24.0, f64::from((self.voices[s].level * 2.0).min(1.0)))
+                (
+                    f64::from(self.voices[s].fret) / 24.0,
+                    f64::from((self.voices[s].level * 2.0).min(1.0)),
+                )
             } else {
                 (0.0, 0.0)
             };
@@ -705,4 +794,3 @@ impl Neck {
         }
     }
 }
-

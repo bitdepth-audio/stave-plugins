@@ -63,7 +63,11 @@ pub struct Damping {
 
 impl Damping {
     fn scaled(self, k: f64) -> Self {
-        Self { t_lo: self.t_lo * k, t_hi: self.t_hi * k, ..self }
+        Self {
+            t_lo: self.t_lo * k,
+            t_hi: self.t_hi * k,
+            ..self
+        }
     }
 }
 
@@ -79,7 +83,11 @@ pub fn fit_loss(f0: f64, fs: f64, d: Damping) -> (f64, f64) {
     let mh = 10f64.powf(-3.0 / (t_hi * f0));
     let r2 = (mh / m0).powi(2);
     let c = (w0.cos() - r2 * wh.cos()) / (1.0 - r2);
-    let p = if c > 1.0 { (c - (c * c - 1.0).sqrt()).clamp(0.0, 0.999) } else { 0.0 };
+    let p = if c > 1.0 {
+        (c - (c * c - 1.0).sqrt()).clamp(0.0, 0.999)
+    } else {
+        0.0
+    };
     let g = m0 * (1.0 - 2.0 * p * w0.cos() + p * p).sqrt() / (1.0 - p);
     (g.min(0.999_999), p)
 }
@@ -105,7 +113,10 @@ struct Ring {
 
 impl Ring {
     fn new() -> Self {
-        Self { buf: vec![0.0; RING], w: 0 }
+        Self {
+            buf: vec![0.0; RING],
+            w: 0,
+        }
     }
     #[inline]
     fn push(&mut self, x: f32) {
@@ -127,7 +138,8 @@ impl Ring {
         let fm1 = f + 1.0;
         let f1 = f - 1.0;
         let f2 = f - 2.0;
-        -xm1 * f * f1 * f2 / 6.0 + x0 * fm1 * f1 * f2 / 2.0 - x1 * fm1 * f * f2 / 2.0 + x2 * fm1 * f * f1 / 6.0
+        -xm1 * f * f1 * f2 / 6.0 + x0 * fm1 * f1 * f2 / 2.0 - x1 * fm1 * f * f2 / 2.0
+            + x2 * fm1 * f * f1 / 6.0
     }
     /// Linear read `d` samples back (`d ≥ 1`).
     #[inline]
@@ -159,6 +171,10 @@ struct Loop {
     ratio: f32,
     /// Period (samples) the line was last set for.
     period: f32,
+    stop_from: f32,
+    stop_to: f32,
+    stop_left: u32,
+    stop_len: u32,
 }
 
 impl Loop {
@@ -173,6 +189,10 @@ impl Loop {
             filter_delay: 0.0,
             ratio: 1.0,
             period: 100.0,
+            stop_from: 1.0,
+            stop_to: 1.0,
+            stop_left: 0,
+            stop_len: 0,
         }
     }
 
@@ -193,7 +213,8 @@ impl Loop {
 
     fn update_delay(&mut self, f0: f64, fs: f64) {
         let w0 = core::f64::consts::TAU * f0 / fs;
-        let lag = loss_lag(f64::from(self.p), w0) + SECTIONS as f64 * allpass_lag(f64::from(self.a), w0);
+        let lag =
+            loss_lag(f64::from(self.p), w0) + SECTIONS as f64 * allpass_lag(f64::from(self.a), w0);
         self.filter_delay = (lag / w0) as f32;
     }
 
@@ -215,6 +236,14 @@ impl Loop {
             *s = v - a * y;
             v = y;
         }
+        if self.stop_left > 0 {
+            let done = self.stop_len - self.stop_left + 1;
+            let x = done as f32 / self.stop_len as f32;
+            let raised_cosine = 0.5 - 0.5 * (core::f32::consts::PI * x).cos();
+            let gain = self.stop_from + (self.stop_to - self.stop_from) * raised_cosine;
+            v *= gain;
+            self.stop_left -= 1;
+        }
         self.ring.push(v);
         v
     }
@@ -228,16 +257,11 @@ impl Loop {
 
     /// Scale what the next period will play (a pick or a palm stopping
     /// the string).
-    fn stop(&mut self, keep: f32) {
-        let n = (self.line(self.period) as usize + 2).min(RING - 1);
-        for d in 1..=n {
-            let i = self.ring.w.wrapping_sub(d) & MASK;
-            self.ring.buf[i] *= keep;
-        }
-        self.z *= keep;
-        for s in &mut self.ap {
-            *s *= keep;
-        }
+    fn stop(&mut self, keep: f32, samples: u32) {
+        self.stop_from = 1.0;
+        self.stop_to = keep;
+        self.stop_len = samples.max(1);
+        self.stop_left = self.stop_len;
     }
 
     /// Add `shape` (one period, oldest first) to what the next period
@@ -277,6 +301,8 @@ pub struct Pluck {
     pub angle: f32,
     /// What survives of the old vibration (1: nothing stops it).
     pub keep: f32,
+    /// Plectrum contact time in samples for stopping a ringing string.
+    pub catch_samples: u32,
     /// Scrape noise on a wound string, relative to the amplitude.
     pub scrape: f32,
 }
@@ -304,7 +330,15 @@ const H_SENSE: f32 = 0.4;
 
 impl WaveString {
     pub fn new(seed: u32) -> Self {
-        Self { v: Loop::new(), h: Loop::new(), shape: vec![0.0; RING], fs: 48_000.0, hz: 110.0, seed: seed | 1, seed0: seed | 1 }
+        Self {
+            v: Loop::new(),
+            h: Loop::new(),
+            shape: vec![0.0; RING],
+            fs: 48_000.0,
+            hz: 110.0,
+            seed: seed | 1,
+            seed0: seed | 1,
+        }
     }
 
     pub fn prepare(&mut self, fs: f64) {
@@ -332,7 +366,11 @@ impl WaveString {
         self.h.ratio = (f64::from(s.detune_cents) / 1200.0).exp2() as f32;
         let fs = self.fs;
         self.v.set_loss(s.hz, fs, s.damping.scaled(V_DECAY));
-        self.h.set_loss(s.hz * f64::from(self.h.ratio), fs, s.damping.scaled(H_DECAY));
+        self.h.set_loss(
+            s.hz * f64::from(self.h.ratio),
+            fs,
+            s.damping.scaled(H_DECAY),
+        );
         let period = (fs / s.hz) as f32;
         self.v.period = period;
         self.h.period = period / self.h.ratio;
@@ -343,7 +381,8 @@ impl WaveString {
         let fs = self.fs;
         let hz = self.hz;
         self.v.set_loss(hz, fs, d.scaled(V_DECAY));
-        self.h.set_loss(hz * f64::from(self.h.ratio), fs, d.scaled(H_DECAY));
+        self.h
+            .set_loss(hz * f64::from(self.h.ratio), fs, d.scaled(H_DECAY));
     }
 
     fn noise(&mut self) -> f32 {
@@ -359,7 +398,11 @@ impl WaveString {
     pub fn pluck(&mut self, k: &Pluck) {
         let (sin, cos) = k.angle.sin_cos();
         for (which, share) in [(0, cos), (1, sin)] {
-            let period = if which == 0 { self.v.period } else { self.h.period };
+            let period = if which == 0 {
+                self.v.period
+            } else {
+                self.h.period
+            };
             let lp = if which == 0 { &self.v } else { &self.h };
             let n = (lp.line(period) as usize).clamp(4, RING - 2);
             let beta = k.beta.clamp(0.01, 0.5);
@@ -367,8 +410,16 @@ impl WaveString {
             // u over one period: −y₀(2φ) then +y₀(2 − 2φ).
             for j in 0..n {
                 let phi = j as f32 / p;
-                let (x, sign) = if phi < 0.5 { (2.0 * phi, -1.0) } else { (2.0 - 2.0 * phi, 1.0) };
-                let y0 = if x < beta { x / beta } else { (1.0 - x) / (1.0 - beta) };
+                let (x, sign) = if phi < 0.5 {
+                    (2.0 * phi, -1.0)
+                } else {
+                    (2.0 - 2.0 * phi, 1.0)
+                };
+                let y0 = if x < beta {
+                    x / beta
+                } else {
+                    (1.0 - x) / (1.0 - beta)
+                };
                 self.shape[j] = sign * y0;
             }
             // Scrape: a burst of noise where the pick leaves a wound
@@ -412,7 +463,7 @@ impl WaveString {
             }
             let lp = if which == 0 { &mut self.v } else { &mut self.h };
             if k.keep < 1.0 {
-                lp.stop(k.keep);
+                lp.stop(k.keep, k.catch_samples);
             }
             lp.excite(&self.shape[..n]);
         }
@@ -444,10 +495,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stopping_a_ring_ramps_over_the_pick_catch() {
+        let mut lp = Loop::new();
+        lp.b0 = 1.0;
+        lp.ring.buf.fill(1.0);
+        lp.period = 16.0;
+        for _ in 0..16 {
+            lp.tick(16.0);
+        }
+        lp.stop(0.06, 72);
+        let first = lp.tick(16.0);
+        assert!(
+            (first - 1.0).abs() < 0.01,
+            "first catch sample jumped to {first}"
+        );
+        let mut last = first;
+        for _ in 1..72 {
+            last = lp.tick(16.0);
+        }
+        assert!(last.abs() < 0.1, "catch did not reach its stopped level: {last}");
+    }
+
+    #[test]
     fn the_loss_fit_hits_both_t60s() {
         let fs = 48_000.0;
         let f0 = 110.0;
-        let (g, p) = fit_loss(f0, fs, Damping { t_lo: 6.0, t_hi: 1.0, f_hi: 2_000.0 });
+        let (g, p) = fit_loss(
+            f0,
+            fs,
+            Damping {
+                t_lo: 6.0,
+                t_hi: 1.0,
+                f_hi: 2_000.0,
+            },
+        );
         let mag = |f: f64| {
             let w = core::f64::consts::TAU * f / fs;
             g * (1.0 - p) / (1.0 - 2.0 * p * w.cos() + p * p).sqrt()
