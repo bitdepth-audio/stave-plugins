@@ -35,11 +35,12 @@
 use core::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
 
 use stave::dsp::{
-    hz_of_key, mod_lfo_rate, rise, standard_sources, sympathy, tau_coeff, Adsr, AdsrConfig, Ensemble, ModLfo,
-    ModLfoShape, NoteSources, Steal, Voice, VoiceEvent, VoiceRack, Xorshift32,
+    hz_of_key, mod_lfo_rate, rise, standard_sources, sympathy, tau_coeff, Adsr, AdsrConfig,
+    Ensemble, ModLfo, ModLfoShape, NoteSources, Steal, Voice, VoiceEvent, VoiceRack, Xorshift32,
 };
 use stave::expression::DEFAULT_BEND_SEMITONES;
 use stave::prelude::*;
+use stave::NoteExpressionKind as X;
 
 mod rotor;
 mod wire;
@@ -158,6 +159,10 @@ pub struct DynamoVoice {
     expr_st_target: f32,
     expr_st: f32,
     tuned_st: f32,
+    note_pitch: f32,
+    note_timbre: Option<f32>,
+    tuned_timbre: Option<f32>,
+    note_pressure: Option<f32>,
     glide: f32,
     /// Base envelope knobs (the mod scales DECAY from these).
     base_env: AdsrConfig,
@@ -220,6 +225,10 @@ impl DynamoVoice {
             expr_st_target: 0.0,
             expr_st: 0.0,
             tuned_st: 0.0,
+            note_pitch: 0.0,
+            note_timbre: None,
+            tuned_timbre: None,
+            note_pressure: None,
             glide: 1.0,
             base_env: AdsrConfig {
                 attack_ms: 5.0,
@@ -315,7 +324,11 @@ impl DynamoVoice {
         if self.hz <= 0.0 {
             return;
         }
-        let (ring_s, stiff) = if self.wire_voicing.0.is_nan() { self.wire_target } else { self.wire_voicing };
+        let (ring_s, stiff) = if self.wire_voicing.0.is_nan() {
+            self.wire_target
+        } else {
+            self.wire_voicing
+        };
         let hz = self.hz * (self.tuned_st / 12.0).exp2();
         self.wires[0].tune(hz, -wire::PAIR_CENTS, ring_s, stiff, self.sr);
         self.wires[1].tune(hz, wire::PAIR_CENTS, ring_s, stiff, self.sr);
@@ -411,8 +424,18 @@ impl Voice for DynamoVoice {
         self.expr_st_target = 0.0;
         self.expr_st = 0.0;
         self.tuned_st = 0.0;
+        self.note_pitch = 0.0;
+        self.note_timbre = None;
+        self.tuned_timbre = None;
+        self.note_pressure = None;
     }
     fn note_on(&mut self, hz: f32, velocity: f32) {
+        self.note_pitch = 0.0;
+        self.note_timbre = None;
+        self.tuned_timbre = None;
+        self.note_pressure = None;
+        self.wires[0].set_damp(0.25);
+        self.wires[1].set_damp(0.25);
         self.hz = hz;
         // Tuned to the note itself; a held bend retunes it next tick.
         self.tuned_st = 0.0;
@@ -472,9 +495,28 @@ impl Voice for DynamoVoice {
         self.sag_mult += self.glide * (self.sag_mult_target - self.sag_mult);
         self.width += self.glide * (self.width_target - self.width);
         self.expr_st += self.glide * (self.expr_st_target - self.expr_st);
-        let bent = if self.expr_st.abs() > 1e-4 { self.expr_st } else { 0.0 };
+        let total_pitch = self.expr_st + self.note_pitch;
+        let bent = if total_pitch.abs() > 1e-4 {
+            total_pitch
+        } else {
+            0.0
+        };
         if bent != self.tuned_st {
             self.tuned_st = bent;
+            self.tune_wires();
+        }
+        if let Some(t) = self.note_timbre.filter(|t| {
+            self.tuned_timbre
+                .map_or(true, |old| (old - *t).abs() > 1.0 / 1024.0)
+        }) {
+            let damp = if t <= 0.5 {
+                0.6 - 0.7 * t
+            } else {
+                0.25 - 0.42 * (t - 0.5)
+            };
+            self.wires[0].set_damp(damp);
+            self.wires[1].set_damp(damp);
+            self.tuned_timbre = Some(t);
             self.tune_wires();
         }
         self.glide_wires();
@@ -546,6 +588,7 @@ impl Voice for DynamoVoice {
             * self.sources.velocity
             * g
             * (0.4 + 0.6 * self.supply)
+            * self.note_pressure.map_or(1.0, |p| 0.125 + 0.875 * p)
             * (2.0 * self.force);
         // One white draw feeds every noise mouth this sample.
         let (hum, bearing, clank, crackle, _) = self.life;
@@ -667,6 +710,15 @@ impl Voice for DynamoVoice {
         let mid = 0.5 * (a + b);
         let side = 0.5 * (a - b) * self.width;
         (mid + side, mid - side)
+    }
+
+    const EXPRESSIVE: bool = true;
+
+    fn tick_expressive(&mut self, x: &stave::NoteExpressions) -> (f32, f32) {
+        self.note_pitch = x.get(X::Pitch);
+        self.note_timbre = x.touched(X::Timbre).then(|| x.get(X::Timbre));
+        self.note_pressure = x.touched(X::Pressure).then(|| x.get(X::Pressure));
+        self.tick()
     }
 }
 
@@ -793,6 +845,7 @@ impl Plugin for Dynamo {
     const CPU_BUDGET: Budget = Budget::per_channel(2_200.0);
     /// An instrument: no audio in, stereo out — stated.
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
+    const NOTE_EXPRESSIONS: &'static [NoteExpressionKind] = &[X::Pitch, X::Timbre, X::Pressure];
     type Params = DynamoParams;
 
     fn new(params: &Arc<DynamoParams>, telemetry: &Telemetry) -> Self {
@@ -884,11 +937,12 @@ impl Plugin for Dynamo {
         //     advance the global clocks, then evaluate per voice.
         let frames = block.frames();
         let block_s = frames as f32 / self.sr;
-        let tempo = block
-            .transport()
-            .and_then(|t| t.tempo_bpm)
-            .unwrap_or(120.0) as f32;
-        let hz = mod_lfo_rate(p.lfo_rate.value_as(), p.lfo_sync.value().to_index() as usize, tempo);
+        let tempo = block.transport().and_then(|t| t.tempo_bpm).unwrap_or(120.0) as f32;
+        let hz = mod_lfo_rate(
+            p.lfo_rate.value_as(),
+            p.lfo_sync.value().to_index() as usize,
+            tempo,
+        );
         self.lfo.set(
             hz,
             ModLfoShape::from_index(p.lfo_shape.value().to_index() as usize),
@@ -946,8 +1000,7 @@ impl Plugin for Dynamo {
             // so the whole machine hums coherently at ~53 Hz.
             let hum_inc = core::f32::consts::TAU * 53.0 / sr;
             let hum_phase = self.hum_phase;
-            self.hum_phase =
-                (self.hum_phase + hum_inc * frames as f32) % core::f32::consts::TAU;
+            self.hum_phase = (self.hum_phase + hum_inc * frames as f32) % core::f32::consts::TAU;
             let life = (
                 p.hum.value(),
                 p.bearing.value(),
@@ -977,7 +1030,8 @@ impl Plugin for Dynamo {
                     } else {
                         global_lfo
                     };
-                    v.sources.lfo_phases[0] = lfo.advance_phase(v.sources.lfo_phases[0], seconds(f64::from(block_s)));
+                    v.sources.lfo_phases[0] =
+                        lfo.advance_phase(v.sources.lfo_phases[0], seconds(f64::from(block_s)));
                     let ramp = rise(v.sources.age, ms(f64::from(rise_ms)), sr);
                     let sv: matrix::SrcValues = standard_sources(
                         raw_lfo * ramp,
@@ -1033,33 +1087,41 @@ impl Plugin for Dynamo {
         let rack = &mut self.rack;
         let mut notes = EventCursor::new(block.events());
         let ensemble = &mut self.ensemble;
-        let (expression, sent_st, sent_force) = (&mut self.expression, &mut self.expr_st, &mut self.expr_force);
+        let (expression, sent_st, sent_force) = (
+            &mut self.expression,
+            &mut self.expr_st,
+            &mut self.expr_force,
+        );
         *sent_force = force;
-        self.machine_cost.measure(frames, || block.lanes::<2>().run(|fr| {
-            for event in notes.due(fr.index()) {
-                if let Some(VoiceEvent::On { hz, velocity, .. }) = stave::play(rack, expression, event, hz_of_key) {
-                    ensemble.note_on(Hz::new(hz), velocity);
+        self.machine_cost.measure(frames, || {
+            block.lanes::<2>().run(|fr| {
+                for event in notes.due(fr.index()) {
+                    if let Some(VoiceEvent::On { hz, velocity, .. }) =
+                        stave::play(rack, expression, event, hz_of_key)
+                    {
+                        ensemble.note_on(Hz::new(hz), velocity);
+                    }
                 }
-            }
-            let st = expression.bend_semitones(DEFAULT_BEND_SEMITONES) as f32;
-            let force = lean(force_base, expression);
-            if st != *sent_st || force != *sent_force {
-                (*sent_st, *sent_force) = (st, force);
-                for v in rack.voices_mut() {
-                    v.expr_st_target = st;
-                    v.force = force;
+                let st = expression.bend_semitones(DEFAULT_BEND_SEMITONES) as f32;
+                let force = lean(force_base, expression);
+                if st != *sent_st || force != *sent_force {
+                    (*sent_st, *sent_force) = (st, force);
+                    for v in rack.voices_mut() {
+                        v.expr_st_target = st;
+                        v.force = force;
+                    }
                 }
-            }
-            let g = db_to_amp(out_ramp.next()) * VOICE_GAIN;
-            let (l, r) = rack.tick();
-            // Write THE BRIDGE rail: the ensemble body, softly
-            // clipped (the nonlinear junction), read next sample.
-            let sum = 0.5 * (l + r);
-            let rail = sum / (1.0 + sum.abs());
-            bridge_rail.store(rail.to_bits(), AtomicOrdering::Relaxed);
-            fr.write(0, l * g);
-            fr.write(1, r * g);
-        }));
+                let g = db_to_amp(out_ramp.next()) * VOICE_GAIN;
+                let (l, r) = rack.tick();
+                // Write THE BRIDGE rail: the ensemble body, softly
+                // clipped (the nonlinear junction), read next sample.
+                let sum = 0.5 * (l + r);
+                let rail = sum / (1.0 + sum.abs());
+                bridge_rail.store(rail.to_bits(), AtomicOrdering::Relaxed);
+                fr.write(0, l * g);
+                fr.write(1, r * g);
+            })
+        });
     }
 
     /// Honest from the knobs: the longest a released note can ring

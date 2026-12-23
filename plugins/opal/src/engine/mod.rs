@@ -13,12 +13,12 @@
 //! and aftertouch opens the same brightness (the more of the two wins).
 
 use stave::dsp::{
-    Source,
     hz_of_key, mod_lfo_rate, rise, standard_sources, sympathy, tau_coeff, Adsr, AdsrConfig,
-    Ensemble, ModLfo, ModLfoShape, NoteSources, Steal, Voice, VoiceEvent, VoiceRack,
+    Ensemble, ModLfo, ModLfoShape, NoteSources, Source, Steal, Voice, VoiceEvent, VoiceRack,
 };
 use stave::expression::DEFAULT_BEND_SEMITONES;
 use stave::prelude::*;
+use stave::NoteExpressionKind as X;
 
 use crate::params::{LfoTrig, OpalParams};
 
@@ -63,6 +63,11 @@ pub struct OpalVoice {
     /// ×): targets from the engine, glided like the matrix's.
     expr_target: (f32, f32),
     expr: (f32, f32),
+    note_pitch: f32,
+    note_timbre: Option<f32>,
+    note_timbre_last: Option<f32>,
+    note_timbre_factor: f32,
+    note_pressure: Option<f32>,
     glide: f32,
     sample_rate: f32,
     lags: [f32; 4],
@@ -83,6 +88,11 @@ impl OpalVoice {
             disp: Displacements::default(),
             expr_target: (0.0, 1.0),
             expr: (0.0, 1.0),
+            note_pitch: 0.0,
+            note_timbre: None,
+            note_timbre_last: None,
+            note_timbre_factor: 1.0,
+            note_pressure: None,
             glide: 1.0,
             sample_rate: 48_000.0,
             lags: [0.0; 4],
@@ -163,8 +173,18 @@ impl Voice for OpalVoice {
         self.disp_target = Displacements::default();
         self.expr_target = (0.0, 1.0);
         self.expr = (0.0, 1.0);
+        self.note_pitch = 0.0;
+        self.note_timbre = None;
+        self.note_timbre_last = None;
+        self.note_timbre_factor = 1.0;
+        self.note_pressure = None;
     }
     fn note_on(&mut self, hz: f32, velocity: f32) {
+        self.note_pitch = 0.0;
+        self.note_timbre = None;
+        self.note_timbre_last = None;
+        self.note_timbre_factor = 1.0;
+        self.note_pressure = None;
         self.hz = hz;
         self.sources.note_on(Hz::new(hz), velocity);
         self.retune();
@@ -215,8 +235,10 @@ impl Voice for OpalVoice {
         for i in 0..3 {
             set.levels[i + 1] = (set.levels[i + 1] + self.disp.levels[i]).clamp(0.0, 1.0);
         }
-        set.feedback = (set.feedback + self.disp.feedback).clamp(0.0, 1.0);
-        let pitch_st = self.disp.pitch_st + self.expr.0;
+        set.feedback =
+            (set.feedback + self.disp.feedback + self.note_pressure.map_or(0.0, |p| 0.6 * p))
+                .clamp(0.0, 1.0);
+        let pitch_st = self.disp.pitch_st + self.expr.0 + self.note_pitch;
         let mut inc = if pitch_st.abs() > 1e-4 {
             let m = f64::from((pitch_st / 12.0).exp2());
             [
@@ -235,11 +257,29 @@ impl Voice for OpalVoice {
         // Velocity → loudness on carriers, → brightness on
         // modulators (depth = lerp(1, vel, vel_mod)).
         // The wheel (or pressure) opens every modulator further.
-        let vel_index = (1.0 + self.set.vel_mod * (self.sources.velocity - 1.0)) * self.expr.1;
+        let vel_index = (1.0 + self.set.vel_mod * (self.sources.velocity - 1.0))
+            * self.expr.1
+            * self.note_timbre_factor;
         let y = self
             .core
             .tick(&set, &mut self.envs, inc, self.sources.velocity, vel_index);
         (y, y)
+    }
+
+    const EXPRESSIVE: bool = true;
+
+    fn tick_expressive(&mut self, x: &stave::NoteExpressions) -> (f32, f32) {
+        self.note_pitch = x.get(X::Pitch);
+        self.note_timbre = x.touched(X::Timbre).then(|| x.get(X::Timbre));
+        if let Some(t) = self.note_timbre.filter(|t| {
+            self.note_timbre_last
+                .map_or(true, |old| (old - *t).abs() > 1.0 / 1024.0)
+        }) {
+            self.note_timbre_last = Some(t);
+            self.note_timbre_factor = (2.0 * t - 1.0).exp2();
+        }
+        self.note_pressure = x.touched(X::Pressure).then(|| x.get(X::Pressure));
+        self.tick()
     }
 }
 
@@ -310,6 +350,7 @@ impl Plugin for Opal {
     const CPU_BUDGET: Budget = Budget::per_channel(2_200.0);
     /// An instrument: no audio in, stereo out.
     const LAYOUTS: &'static [Layout] = &[Layout::INSTRUMENT];
+    const NOTE_EXPRESSIONS: &'static [NoteExpressionKind] = &[X::Pitch, X::Timbre, X::Pressure];
     type Params = OpalParams;
 
     fn new(params: &Arc<OpalParams>, telemetry: &Telemetry) -> Self {
@@ -417,13 +458,16 @@ impl Plugin for Opal {
         //     M-mod sources and shaping).
         let frames = block.frames();
         let block_s = frames as f32 / self.sample_rate;
-        let tempo = block
-            .transport()
-            .and_then(|t| t.tempo_bpm)
-            .unwrap_or(120.0) as f32;
-        let hz = mod_lfo_rate(p.lfo_rate.value_as(), p.lfo_sync.value().to_index() as usize, tempo);
-        self.lfo
-            .set(hz, ModLfoShape::from_index(p.lfo_shape.value().to_index() as usize));
+        let tempo = block.transport().and_then(|t| t.tempo_bpm).unwrap_or(120.0) as f32;
+        let hz = mod_lfo_rate(
+            p.lfo_rate.value_as(),
+            p.lfo_sync.value().to_index() as usize,
+            tempo,
+        );
+        self.lfo.set(
+            hz,
+            ModLfoShape::from_index(p.lfo_shape.value().to_index() as usize),
+        );
         let global_lfo = self.lfo.tick_frames(frames);
         self.ensemble.leak(seconds(f64::from(block_s)));
         let routes = Routes {
@@ -438,7 +482,12 @@ impl Plugin for Opal {
         // clock cannot follow sixteen voices; self-reference reads
         // the PREVIOUS block, the one-block lag every feedback
         // observes).
-        let hz2_base = mod_lfo_rate(p.lfo2_rate.value_as(), p.lfo2_sync.value().to_index() as usize, tempo).get();
+        let hz2_base = mod_lfo_rate(
+            p.lfo2_rate.value_as(),
+            p.lfo2_sync.value().to_index() as usize,
+            tempo,
+        )
+        .get();
         let global_sv = with_lfo2(
             self.ensemble.sources(global_lfo, total_level),
             self.lfo2.state(),
@@ -447,8 +496,10 @@ impl Plugin for Opal {
         let gdisp = matrix::evaluate(&routes, &global_sv, &mut glags);
         self.global_lags = glags;
         let hz2 = (hz2_base * gdisp.lfo2_oct.exp2()).clamp(0.01, 40.0);
-        self.lfo2
-            .set(Hz::new(hz2), ModLfoShape::from_index(p.lfo2_shape.value().to_index() as usize));
+        self.lfo2.set(
+            Hz::new(hz2),
+            ModLfoShape::from_index(p.lfo2_shape.value().to_index() as usize),
+        );
         let global_lfo2 = self.lfo2.tick_frames(frames);
         if routes.any() {
             self.matrix_cost.measure(frames, || {
@@ -500,25 +551,34 @@ impl Plugin for Opal {
         let mut notes = EventCursor::new(block.events());
         let ensemble = &mut self.ensemble;
         let (expression, sent) = (&mut self.expression, &mut self.expr);
-        self.voices_cost.measure(frames, || block.lanes::<2>().run(|fr| {
-            for event in notes.due(fr.index()) {
-                if let Some(VoiceEvent::On { hz, velocity, .. }) = stave::play(rack, expression, event, hz_of_key) {
-                    ensemble.note_on(Hz::new(hz), velocity);
+        self.voices_cost.measure(frames, || {
+            block.lanes::<2>().run(|fr| {
+                for event in notes.due(fr.index()) {
+                    if let Some(VoiceEvent::On { hz, velocity, .. }) =
+                        stave::play(rack, expression, event, hz_of_key)
+                    {
+                        ensemble.note_on(Hz::new(hz), velocity);
+                    }
                 }
-            }
-            let bright = 1.0 + (WHEEL_BRIGHTNESS - 1.0) * expression.mod_wheel.max(expression.pressure) as f32;
-            let expr = (expression.bend_semitones(DEFAULT_BEND_SEMITONES) as f32, bright);
-            if expr != *sent {
-                *sent = expr;
-                for v in rack.voices_mut() {
-                    v.expr_target = expr;
+                let bright = 1.0
+                    + (WHEEL_BRIGHTNESS - 1.0)
+                        * expression.mod_wheel.max(expression.pressure) as f32;
+                let expr = (
+                    expression.bend_semitones(DEFAULT_BEND_SEMITONES) as f32,
+                    bright,
+                );
+                if expr != *sent {
+                    *sent = expr;
+                    for v in rack.voices_mut() {
+                        v.expr_target = expr;
+                    }
                 }
-            }
-            let g = db_to_amp(output.next()) * VOICE_GAIN;
-            let (l, r) = rack.tick();
-            fr.write(0, l * g);
-            fr.write(1, r * g);
-        }));
+                let g = db_to_amp(output.next()) * VOICE_GAIN;
+                let (l, r) = rack.tick();
+                fr.write(0, l * g);
+                fr.write(1, r * g);
+            })
+        });
     }
 
     fn face(params: &OpalParams) -> Option<Face> {

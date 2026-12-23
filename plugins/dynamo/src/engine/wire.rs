@@ -51,6 +51,7 @@ pub(super) struct Wire {
     ap_z: [f32; 4],
     len: f32,
     g: f32,
+    damp: f32,
     stiff_a: f32,
     memory: f32,
     ring_env: f32,
@@ -73,6 +74,7 @@ impl Wire {
             ap_z: [0.0; 4],
             len: 100.0,
             g: 0.9,
+            damp: DAMP,
             stiff_a: 0.0,
             memory: 0.0,
             ring_env: 0.0,
@@ -119,9 +121,13 @@ impl Wire {
         // delay (1+a)/(1−a) — under-compensating tunes the whole
         // wire flat (measured: −1 Hz on partial 2).
         let ap_delay = 4.0 * (1.0 + self.stiff_a) / (1.0 - self.stiff_a).max(0.05);
-        self.len = (period - 1.0 - DAMP - ap_delay.min(period * 0.5)).max(2.0);
+        self.len = (period - 1.0 - self.damp - ap_delay.min(period * 0.5)).max(2.0);
         // Per-trip loss for a T60 of `ring_s` seconds.
         self.g = t60_gain(period, ring_s * sr);
+    }
+
+    pub fn set_damp(&mut self, damp: f32) {
+        self.damp = damp.clamp(0.04, 0.6);
     }
 
     pub fn set_memory(&mut self, memory: f32) {
@@ -159,7 +165,7 @@ impl Wire {
     pub fn tick(&mut self, exciter: f32) -> f32 {
         let r = self.delay.read(self.len);
         // Damping one-pole: the string loses brightness per trip.
-        self.damp_z += (1.0 - DAMP) * (r - self.damp_z);
+        self.damp_z += (1.0 - self.damp) * (r - self.damp_z);
         // The bridge terminates displacement: DC out of the loop.
         // The stiffness cascade: dispersion, partials stretch sharp.
         let dc = self.damp_z - self.dc_x1 + 0.9974 * self.dc_y1;
