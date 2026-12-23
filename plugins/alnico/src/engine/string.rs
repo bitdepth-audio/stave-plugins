@@ -175,6 +175,8 @@ struct Loop {
     stop_to: f32,
     stop_left: u32,
     stop_len: u32,
+    pending_shape: Vec<f32>,
+    pending_len: usize,
 }
 
 impl Loop {
@@ -193,6 +195,8 @@ impl Loop {
             stop_to: 1.0,
             stop_left: 0,
             stop_len: 0,
+            pending_shape: vec![0.0; RING],
+            pending_len: 0,
         }
     }
 
@@ -200,6 +204,12 @@ impl Loop {
         self.ring.clear();
         self.z = 0.0;
         self.ap = [0.0; SECTIONS];
+        self.stop_from = 1.0;
+        self.stop_to = 1.0;
+        self.stop_left = 0;
+        self.stop_len = 0;
+        self.pending_shape.fill(0.0);
+        self.pending_len = 0;
     }
 
     /// Set the loss filter for `t_lo`/`t_hi` at `f0`, and re-derive the
@@ -241,8 +251,19 @@ impl Loop {
             let x = done as f32 / self.stop_len as f32;
             let raised_cosine = 0.5 - 0.5 * (core::f32::consts::PI * x).cos();
             let gain = self.stop_from + (self.stop_to - self.stop_from) * raised_cosine;
+            let previous_x = (done - 1) as f32 / self.stop_len as f32;
+            let previous_cosine = 0.5 - 0.5 * (core::f32::consts::PI * previous_x).cos();
+            let previous_gain = self.stop_from + (self.stop_to - self.stop_from) * previous_cosine;
+            let state_gain = gain / previous_gain;
             v *= gain;
+            self.z *= state_gain;
+            for state in &mut self.ap {
+                *state *= state_gain;
+            }
             self.stop_left -= 1;
+            if self.stop_left == 0 && self.pending_len > 0 {
+                self.excite_now();
+            }
         }
         self.ring.push(v);
         v
@@ -268,6 +289,26 @@ impl Loop {
     /// plays.
     fn excite(&mut self, shape: &[f32]) {
         let n = shape.len().min(RING - 1);
+        if self.stop_left > 0 {
+            for (dst, &x) in self.pending_shape[..n].iter_mut().zip(&shape[..n]) {
+                *dst += x;
+            }
+            self.pending_len = self.pending_len.max(n);
+            return;
+        }
+        self.excite_now_with(shape, n);
+    }
+
+    fn excite_now(&mut self) {
+        let n = self.pending_len;
+        let pending = core::mem::take(&mut self.pending_shape);
+        self.pending_len = 0;
+        self.excite_now_with(&pending[..n], n);
+        self.pending_shape = pending;
+        self.pending_shape.fill(0.0);
+    }
+
+    fn excite_now_with(&mut self, shape: &[f32], n: usize) {
         for (j, &x) in shape[..n].iter().enumerate() {
             let i = self.ring.w.wrapping_sub(n - j) & MASK;
             self.ring.buf[i] += x;
