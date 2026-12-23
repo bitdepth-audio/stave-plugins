@@ -45,6 +45,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "bowcore"
+version = "0.1.0"
+dependencies = [
+ "stave",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -623,6 +630,7 @@ dependencies = [
 name = "stave-aeolian-vst3"
 version = "0.0.1"
 dependencies = [
+ "bowcore",
  "stave",
  "stave-host",
  "stave-measure",

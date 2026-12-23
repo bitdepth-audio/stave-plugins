@@ -12,6 +12,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+bowcore.workspace = true
 stave.workspace = true
 
 [dev-dependencies]
