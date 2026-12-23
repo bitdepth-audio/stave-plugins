@@ -125,20 +125,24 @@ impl CircuitFilter {
         let [a0, a1, a2, a3] = den;
         let tau = num[1];
         let nyq = core::f64::consts::PI * fs * 0.98;
-        // The real root −r of a3 s³ + a2 s² + a1 s + a0 (Newton from
-        // below the Cauchy bound; every coefficient is positive, so the
-        // root is negative).
+        // The real root −r of a3 s³ + a2 s² + a1 s + a0. The cubic can
+        // change from one real pole and a complex pair to three real
+        // poles as the tone moves. Unbracketed Newton can jump between
+        // roots there (or fail to converge) and produce an unstable
+        // factorisation. Bisection over the Cauchy bound stays finite
+        // and selects the outer real root in either case.
         let poly = |s: f64| ((a3 * s + a2) * s + a1) * s + a0;
-        let dpoly = |s: f64| (3.0 * a3 * s + 2.0 * a2) * s + a1;
-        let mut x = -(1.0 + (a0.abs().max(a1.abs()).max(a2.abs()) / a3.max(1e-300)));
-        for _ in 0..200 {
-            let step = poly(x) / dpoly(x);
-            x -= step;
-            if step.abs() < 1e-9 * x.abs() {
-                break;
+        let mut lo = -(1.0 + a0.abs().max(a1.abs()).max(a2.abs()) / a3.max(1e-300));
+        let mut hi = 0.0;
+        for _ in 0..128 {
+            let mid = lo + (hi - lo) * 0.5;
+            if poly(mid) > 0.0 {
+                hi = mid;
+            } else {
+                lo = mid;
             }
         }
-        let r = -x;
+        let r = -(lo + (hi - lo) * 0.5);
         // D = a3 (s + r)(s² + q1 s + q0)
         let q1 = a2 / a3 - r;
         let q0 = a0 / (a3 * r);

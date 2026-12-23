@@ -51,6 +51,61 @@ fn render(set: &[(&str, f64)], events: &[(f64, Event)], seconds: f64) -> Vec<f32
     out
 }
 
+/// The compatibility host case: five notes over 3.5 s, with `tone`
+/// moving from its 10.0 default toward 5.0 once per 512-frame block.
+/// Keep the 4.25 s tail because the NaNs appeared after the last release.
+#[test]
+fn host_pass_case_stays_finite_through_the_tone_ramp_and_tail() {
+    let block = 512;
+    let seconds = 4.0;
+    let frames = ((seconds + 4.25) * f64::from(FS)) as usize;
+    let notes = [
+        (0.0, on(48, 0.8)),
+        (1.0, off(48)),
+        (1.0, on(60, 0.6)),
+        (1.0, on(64, 0.6)),
+        (1.0, on(67, 0.6)),
+        (2.5, off(60)),
+        (2.5, off(64)),
+        (2.5, off(67)),
+        (2.5, on(72, 1.0)),
+        (3.5, off(72)),
+    ];
+    let mut events: Vec<(usize, Event)> = notes
+        .iter()
+        .map(|(time, event)| ((*time * f64::from(FS)) as usize, *event))
+        .collect();
+    events.sort_by_key(|(frame, _)| *frame);
+
+    let mut h = PluginHarness::<Alnico>::builder()
+        .sample_rate(FS)
+        .block_size(block)
+        .build();
+    let mut output = Vec::with_capacity(frames);
+    let mut next = 0;
+    for b in 0..frames.div_ceil(block) {
+        let frame = b * block;
+        let ramp_t = (frame as f64 / (seconds * f64::from(FS))).min(1.0);
+        h.set("tone", 10.0 - 5.0 * ramp_t);
+        let mut now = Vec::new();
+        while next < events.len() && events[next].0 < frame + block {
+            let mut event = events[next].1;
+            event.frame = events[next].0 - frame;
+            now.push(event);
+            next += 1;
+        }
+        h.process(&now);
+        output.extend_from_slice(&h.outputs()[0]);
+        output.extend_from_slice(&h.outputs()[1]);
+    }
+    let first_bad = output[..frames * 2].iter().position(|sample| !sample.is_finite());
+    if let Some(index) = first_bad {
+        let frame = index % frames;
+        let ramp_t = ((frame / block * block) as f64 / (seconds * f64::from(FS))).min(1.0);
+        panic!("host-pass Alnico case first produced non-finite output at frame {frame}, tone {:.3}", 10.0 - 5.0 * ramp_t);
+    }
+}
+
 fn at(s: f64) -> usize {
     (s * f64::from(FS)) as usize
 }
