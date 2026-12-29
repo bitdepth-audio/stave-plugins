@@ -2,6 +2,24 @@
 
 **Status: RATIFIED 2026-07-07; M0–M6 + M8 SHIPPED by 2026-07-08
 (M7 genome remains).**
+PER-NOTE EXPRESSION 2026-12-29 (thread m-7b9083b6): each note of the
+machine plays its own physical state. PITCH is wire tension: the
+rotor is commanded across a glide (its mass is the glide) and the
+wires retune with it, so the body sounds where the drive is.
+PRESSURE is that note's own steam valve onto the ONE shared boiler
+(the shared supply stays the model): floor `press valve` (−18 dB) to
+open, on the motor drive (the escapement's tooth rides it) and on
+the rotor's torque (a light touch scoops up to pitch, a firm one
+snaps), taking hold over the 20 ms after the attack (the strike is
+never cut); each voice drains the boiler through its valve, so
+leaning on one note starves its neighbours. TIMBRE is the wire's
+loop damping, felt (0.6) through the voiced 0.25 to steel (0.04),
+length-compensated by the one-pole's d/(1−d) group delay so the
+pitch holds within a cent. The bridge stays shared and per-voice
+admittance is untouched (the lead's ruling: it would change the
+model). `expr source` KEYS plays the wheel and aftertouch as every
+note's timbre and pressure through the same path. A note with no
+expression is bit-identical to the machine before (pinned).
 FIELD FIXES 2026-07-19 (report: "blend implies parallel circuits,
 not one unit" + "tones ring in the background forever like a
 drone"): (1) the BLEND dry path is GONE — the machine is ONE unit

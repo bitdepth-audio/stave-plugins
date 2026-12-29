@@ -21,9 +21,11 @@
 //!
 //! STATUS: **tier 2 of the instrument arc** — the
 //! Operator-class consumer: per-voice control instancing at full
-//! scale (4 envelopes × 16 voices), algorithms as data. Remaining
-//! tier-2 legs (recorded, not lost): pitch-bend/mod-wheel plumbing,
-//! keytrack cells, the interactive envelope-editor widget.
+//! scale (4 envelopes × 16 voices), algorithms as data. Bend, wheel,
+//! aftertouch and per-note expression (pitch, timbre → index,
+//! pressure → feedback; KEYS for a keyboard) are plumbed. Remaining
+//! tier-2 legs (recorded, not lost): keytrack cells, the interactive
+//! envelope-editor widget.
 
 mod diagram;
 mod editor;
@@ -31,7 +33,7 @@ mod engine;
 mod params;
 mod presets;
 
-pub use engine::{Opal, OpalTaps};
+pub use engine::{keys_timbre, Opal, OpalTaps};
 pub use params::OpalParams;
 
 stave::export!(Opal, vst3_class_ids: {

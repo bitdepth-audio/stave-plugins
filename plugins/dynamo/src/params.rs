@@ -55,6 +55,16 @@ param_enum! {
 }
 
 param_enum! {
+    /// Where TIMBRE and PRESSURE come from. NOTE: each note's own
+    /// expression (MPE, MIDI 2.0, CLAP, VST3); the mod wheel and
+    /// aftertouch lean on FORCE as they always have. KEYS: a keyboard
+    /// plays the same per-note path — the mod wheel is every note's
+    /// TIMBRE (rest = the wire as voiced, full = steel) and channel
+    /// aftertouch every note's PRESSURE (its steam valve).
+    pub const EXPR_SOURCES: ExprSource = ["NOTE", "KEYS"];
+}
+
+param_enum! {
     /// Modulation destinations — the DECLARED allowlist (never "any
     /// param"): pitch in ±12 st, level in ±12 dB, decay stretched
     /// up to 4× either way.
@@ -131,6 +141,15 @@ pub struct DynamoParams {
     /// * TENSION — real-string nonlinearity: loud notes bend sharp
     ///   with their own body energy and settle as they decay.
     pub tension: FloatParam,
+    /// Per-note PRESSURE is each note's own steam valve onto the shared
+    /// boiler: this is the valve's floor (pressure 0), in dB. The strike
+    /// is never cut; the valve takes hold after the attack.
+    pub press_valve: FloatParam,
+    /// Per-note TIMBRE → the wire's damping, felt (0) to steel (1):
+    /// how far the full sweep reaches.
+    pub timbre_bright: FloatParam,
+    /// NOTE or KEYS (see [`EXPR_SOURCES`]).
+    pub expr_source: EnumParam<ExprSource>,
     /// The global LFO's rate (the matrix's clock).
     pub lfo_rate: FloatParam,
     pub lfo_shape: EnumParam<LfoShapeP>,
@@ -239,6 +258,21 @@ impl Default for DynamoParams {
                 .default(0.1)
                 .group("Life")
                 .smooth(Smooth::Off),
+            press_valve: FloatParam::new(ParamId(170), "press valve", Range::linear(-24.0, 0.0))
+                .default(-18.0)
+                .unit(Unit::Db)
+                .group("Expression")
+                .smooth(Smooth::Off),
+            timbre_bright: FloatParam::new(
+                ParamId(171),
+                "timbre bright",
+                Range::linear(0.0, 1.0),
+            )
+            .default(1.0)
+            .group("Expression")
+            .smooth(Smooth::Off),
+            expr_source: EnumParam::new(ParamId(172), "expr source", ExprSource(0))
+                .group("Expression"),
             lfo_rate: FloatParam::new(ParamId(8), "lfo rate", Range::log(0.05, 12.0))
                 .default(1.2)
                 .unit(Unit::Hz)

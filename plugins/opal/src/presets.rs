@@ -4,7 +4,8 @@
 //! against the params (enum values are step indices). Every preset
 //! states the FULL musical surface so applying one is a known
 //! place, not a diff — mod presets also ZERO the slots they don't
-//! use.
+//! use. The voice surface includes the expression source and depths
+//! (NOTE, at their defaults, unless the preset is an expressive one).
 
 use stave::prelude::*;
 
@@ -47,6 +48,9 @@ pub fn presets(p: &OpalParams) -> Vec<Preset> {
             (&p.decay4, d4),
             (&p.sustain4, s4),
             (&p.release4, e4),
+            (&p.expr_source, 0.0),
+            (&p.timbre_index, 1.0),
+            (&p.press_feedback, 0.6),
         ]
     };
     // Route slots: (src, tgt, depth, via, mode, lag_ms, quant) —
@@ -199,6 +203,61 @@ pub fn presets(p: &OpalParams) -> Vec<Preset> {
         off,
     ]));
 
+    // GLASS TOUCH: an FM e-piano that opens as the finger slides up
+    // (timbre → index, two octaves of it); pressure barely warms it.
+    let [glass, glass_keys] = twins(
+        p,
+        &full(
+            1.0,
+            0.1,
+            0.8,
+            [
+                (1.0, 1.0, 1.0, 1_800.0, 0.2, 500.0),
+                (1.0, 0.8, 1.0, 1_500.0, 0.3, 400.0),
+                (14.0, 0.3, 1.0, 120.0, 0.0, 120.0),
+                (1.0, 0.45, 1.0, 900.0, 0.25, 400.0),
+            ],
+        ),
+        2.0,
+        0.25,
+    );
+    // GROWL LEAD: a CHAIN lead held under pressure grows teeth (op 4's
+    // feedback climbs to full); timbre leans the stack a little.
+    let [growl, growl_keys] = twins(
+        p,
+        &full(
+            0.0,
+            0.15,
+            0.6,
+            [
+                (1.0, 1.0, 4.0, 400.0, 0.85, 250.0),
+                (1.0, 0.55, 4.0, 600.0, 0.6, 250.0),
+                (2.0, 0.4, 4.0, 600.0, 0.5, 250.0),
+                (1.0, 0.45, 4.0, 800.0, 0.7, 250.0),
+            ],
+        ),
+        0.75,
+        0.85,
+    );
+    // QUARTER-TONE BELLS: TRIPLE bells for microtonal tunings and
+    // glides (per-note pitch); timbre brightens the strike's ring.
+    let [bells, bells_keys] = twins(
+        p,
+        &full(
+            4.0,
+            0.0,
+            0.7,
+            [
+                (1.0, 1.0, 1.0, 3_000.0, 0.0, 2_500.0),
+                (2.0, 0.8, 1.0, 2_500.0, 0.0, 2_000.0),
+                (3.0, 0.6, 1.0, 2_000.0, 0.0, 1_800.0),
+                (3.5, 0.4, 1.0, 900.0, 0.0, 900.0),
+            ],
+        ),
+        1.25,
+        0.4,
+    );
+
     vec![
         preset(
             "INIT",
@@ -328,7 +387,39 @@ pub fn presets(p: &OpalParams) -> Vec<Preset> {
         preset("HOT CATHODE", &cathode),
         preset("RATCHET", &ratchet),
         preset("SYMPATHY BELLS", &sympathy),
+        preset("GLASS TOUCH", &glass),
+        preset("GLASS TOUCH KEYS", &glass_keys),
+        preset("GROWL LEAD", &growl),
+        preset("GROWL LEAD KEYS", &growl_keys),
+        preset("QUARTER-TONE BELLS", &bells),
+        preset("QUARTER-TONE BELLS KEYS", &bells_keys),
     ]
+}
+
+/// An expressive preset and its keyboard twin: the same voice with
+/// (timbre index, press feedback), once for per-note controllers (NOTE)
+/// and once for a keyboard's wheel and aftertouch (KEYS).
+fn twins<'a>(
+    p: &'a OpalParams,
+    voice: &[(&'a dyn AnyParam, f64)],
+    timbre_index: f64,
+    press_feedback: f64,
+) -> [Vec<(&'a dyn AnyParam, f64)>; 2] {
+    [0.0, 1.0].map(|source| {
+        let mut v = voice.to_vec();
+        for (param, value) in [
+            (&p.expr_source as &dyn AnyParam, source),
+            (&p.timbre_index, timbre_index),
+            (&p.press_feedback, press_feedback),
+        ] {
+            let id = param.meta().id;
+            v.iter_mut()
+                .find(|(q, _)| q.meta().id == id)
+                .expect("the voice states it")
+                .1 = value;
+        }
+        v
+    })
 }
 
 /// A preset from (param, plain value) pairs.

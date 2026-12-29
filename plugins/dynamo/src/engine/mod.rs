@@ -42,12 +42,17 @@ use stave::expression::DEFAULT_BEND_SEMITONES;
 use stave::prelude::*;
 use stave::NoteExpressionKind as X;
 
+mod expression;
 mod rotor;
 mod wire;
+
+pub use expression::keys_timbre;
+use expression::{keys_expression, lean, timbre_damp, VALVE_HOLD_MS};
+
 use rotor::Rotor;
 use wire::Wire;
 
-use crate::params::DynamoParams;
+use crate::params::{DynamoParams, ExprSource};
 
 const MAX_VOICES: usize = 16;
 
@@ -163,6 +168,15 @@ pub struct DynamoVoice {
     note_timbre: Option<f32>,
     tuned_timbre: Option<f32>,
     note_pressure: Option<f32>,
+    /// PRESSURE is this note's steam valve onto the shared boiler: its
+    /// floor (`press valve`, as gain), how far it is open now (1 until
+    /// the note's pressure is touched), and the frames since note on
+    /// (the valve takes hold over [`VALVE_HOLD_MS`] after the attack).
+    valve_floor: f32,
+    valve: f32,
+    since_on: u32,
+    /// `timbre bright`: how far TIMBRE moves the wire's damping.
+    timbre_depth: f32,
     glide: f32,
     /// Base envelope knobs (the mod scales DECAY from these).
     base_env: AdsrConfig,
@@ -229,6 +243,10 @@ impl DynamoVoice {
             note_timbre: None,
             tuned_timbre: None,
             note_pressure: None,
+            valve_floor: 0.125,
+            valve: 1.0,
+            since_on: 0,
+            timbre_depth: 1.0,
             glide: 1.0,
             base_env: AdsrConfig {
                 attack_ms: 5.0,
@@ -359,6 +377,22 @@ impl DynamoVoice {
         self.supply = pressure;
     }
 
+    /// Block rate: the expression depths (`press valve` as gain,
+    /// `timbre bright`). A new depth re-damps on the next tick.
+    fn set_expression_depths(&mut self, valve_floor: f32, timbre_depth: f32) {
+        self.valve_floor = valve_floor;
+        if timbre_depth != self.timbre_depth {
+            self.timbre_depth = timbre_depth;
+            self.tuned_timbre = None;
+        }
+    }
+
+    /// This note's draw on the boiler: its level through its valve
+    /// (leaning on one note starves its neighbours).
+    fn draw(&self) -> f32 {
+        self.level() * self.valve
+    }
+
     /// Evaluate the routes for THIS voice (per-voice sources read
     /// the voice's own state) and set the displacement targets.
     fn apply_routes(&mut self, routes: &Routes, sv: &matrix::SrcValues) {
@@ -428,14 +462,20 @@ impl Voice for DynamoVoice {
         self.note_timbre = None;
         self.tuned_timbre = None;
         self.note_pressure = None;
+        self.valve = 1.0;
+        self.since_on = 0;
+        self.rotor.set_torque(1.0);
     }
     fn note_on(&mut self, hz: f32, velocity: f32) {
         self.note_pitch = 0.0;
         self.note_timbre = None;
         self.tuned_timbre = None;
         self.note_pressure = None;
-        self.wires[0].set_damp(0.25);
-        self.wires[1].set_damp(0.25);
+        self.valve = 1.0;
+        self.since_on = 0;
+        self.rotor.set_torque(1.0);
+        self.wires[0].set_damp(wire::DAMP);
+        self.wires[1].set_damp(wire::DAMP);
         self.hz = hz;
         // Tuned to the note itself; a held bend retunes it next tick.
         self.tuned_st = 0.0;
@@ -507,13 +547,9 @@ impl Voice for DynamoVoice {
         }
         if let Some(t) = self.note_timbre.filter(|t| {
             self.tuned_timbre
-                .map_or(true, |old| (old - *t).abs() > 1.0 / 1024.0)
+                .is_none_or(|old| (old - *t).abs() > 1.0 / 1024.0)
         }) {
-            let damp = if t <= 0.5 {
-                0.6 - 0.7 * t
-            } else {
-                0.25 - 0.42 * (t - 0.5)
-            };
+            let damp = wire::DAMP + self.timbre_depth * (timbre_damp(t) - wire::DAMP);
             self.wires[0].set_damp(damp);
             self.wires[1].set_damp(damp);
             self.tuned_timbre = Some(t);
@@ -588,7 +624,7 @@ impl Voice for DynamoVoice {
             * self.sources.velocity
             * g
             * (0.4 + 0.6 * self.supply)
-            * self.note_pressure.map_or(1.0, |p| 0.125 + 0.875 * p)
+            * self.valve
             * (2.0 * self.force);
         // One white draw feeds every noise mouth this sample.
         let (hum, bearing, clank, crackle, _) = self.life;
@@ -718,6 +754,18 @@ impl Voice for DynamoVoice {
         self.note_pitch = x.get(X::Pitch);
         self.note_timbre = x.touched(X::Timbre).then(|| x.get(X::Timbre));
         self.note_pressure = x.touched(X::Pressure).then(|| x.get(X::Pressure));
+        if let Some(p) = self.note_pressure {
+            // The valve takes hold once the attack has struck: the
+            // first VALVE_HOLD_MS after it fade from open to `p`'s.
+            let attack = self.base_env.attack_ms * 0.001 * self.sr;
+            let hold_len = VALVE_HOLD_MS * 0.001 * self.sr;
+            let hold = ((self.since_on as f32 - attack) / hold_len).clamp(0.0, 1.0);
+            let open = self.valve_floor + (1.0 - self.valve_floor) * p;
+            self.valve = 1.0 - hold * (1.0 - open);
+            // A light touch scoops up to pitch, a firm one snaps.
+            self.rotor.set_torque(0.25 + 0.75 * self.valve);
+        }
+        self.since_on = self.since_on.saturating_add(1);
         self.tick()
     }
 }
@@ -795,6 +843,9 @@ pub struct Dynamo {
     expression: Expression,
     expr_st: f32,
     expr_force: f32,
+    /// KEYS: the timbre and pressure last given every note, each None
+    /// until its controller first moves.
+    keys: [Option<f32>; 2],
     /// THE SUPPLY: boiler pressure, drained by the ensemble.
     pressure: f32,
     /// The supply's ripple clock (one hum for the whole machine).
@@ -813,18 +864,14 @@ pub struct Dynamo {
     machine_cost: CostTaps,
 }
 
-/// FORCE leaned on by the player: from the knob's `base` up to full
-/// drive at full wheel (or pressure, the harder of the two).
-fn lean(base: f32, expression: &Expression) -> f32 {
-    let lean = expression.mod_wheel.max(expression.pressure) as f32;
-    base + (1.0 - base) * lean
-}
+
 
 impl Dynamo {
     fn reset_expression(&mut self) {
         self.expression.reset();
         self.expr_st = 0.0;
         self.expr_force = f32::NAN;
+        self.keys = [None; 2];
     }
 }
 
@@ -875,6 +922,7 @@ impl Plugin for Dynamo {
             expression: Expression::new(),
             expr_st: 0.0,
             expr_force: f32::NAN,
+            keys: [None; 2],
             pressure: 1.0,
             hum_phase: 0.0,
             global_lags: [0.0; matrix::SLOTS],
@@ -954,9 +1002,10 @@ impl Plugin for Dynamo {
         };
         // The ensemble's energy feeds SYMP, the boiler, and the
         // global macro pass.
-        let mut total_level = 0.0f32;
+        let (mut total_level, mut total_draw) = (0.0f32, 0.0f32);
         for v in self.rack.voices_mut() {
             total_level += v.level();
+            total_draw += v.draw();
         }
         // THE GLOBAL MACRO PASS: motion rows evaluate ONCE per
         // block with ensemble source values — one motion animates
@@ -968,14 +1017,15 @@ impl Plugin for Dynamo {
         let gd = matrix::evaluate(&routes, &global_sv, &mut glags);
         self.global_lags = glags;
         let force_base = (p.force.value() + gd.force).clamp(0.0, 1.0);
-        let force = lean(force_base, &self.expression);
+        let keys_mode = p.expr_source.value() == ExprSource(1);
+        let force = lean(force_base, &self.expression, keys_mode);
         let mass = (p.mass.value() * gd.mass_oct.exp2()).clamp(1.0, 8_000.0);
         let memory = (p.memory.value() + gd.memory).clamp(0.0, 1.0);
         let couple = (p.couple.value() + gd.couple).clamp(0.0, 1.0);
         let steam = (p.steam.value() + gd.steam).clamp(0.0, 1.0);
         let chaos = (p.chaos.value() + gd.chaos).clamp(0.0, 1.0);
         // THE LOAD + THE SUPPLY, with the EFFECTIVE steam.
-        let drain = (1.0 - steam) * 0.35 * total_level * block_s;
+        let drain = (1.0 - steam) * 0.35 * total_draw * block_s;
         let recover = (1.0 - self.pressure) * (block_s / 1.2);
         self.pressure = (self.pressure - drain + recover).clamp(0.05, 1.0);
         let sag = p.sag.value();
@@ -1009,10 +1059,13 @@ impl Plugin for Dynamo {
                 p.tension.value(),
             );
             let heat = self.ensemble.heat();
+            let valve_floor = db_to_amp(p.press_valve.value());
+            let timbre_depth = p.timbre_bright.value();
             for v in self.rack.voices_mut() {
                 v.set_machine(mass, poles, wheel, wires, touch, sr);
                 v.set_load(load, sag, pressure);
                 v.set_life(life, hum_inc, hum_phase, heat);
+                v.set_expression_depths(valve_floor, timbre_depth);
             }
         }
         if routes.any() {
@@ -1093,17 +1146,20 @@ impl Plugin for Dynamo {
             &mut self.expr_force,
         );
         *sent_force = force;
+        let keys = &mut self.keys;
         self.machine_cost.measure(frames, || {
             block.lanes::<2>().run(|fr| {
                 for event in notes.due(fr.index()) {
-                    if let Some(VoiceEvent::On { hz, velocity, .. }) =
-                        stave::play(rack, expression, event, hz_of_key)
-                    {
+                    let on = stave::play(rack, expression, event, hz_of_key);
+                    if let Some(VoiceEvent::On { hz, velocity, .. }) = on {
                         ensemble.note_on(Hz::new(hz), velocity);
+                    }
+                    if keys_mode {
+                        keys_expression(rack, expression, keys, on, keys_timbre);
                     }
                 }
                 let st = expression.bend_semitones(DEFAULT_BEND_SEMITONES) as f32;
-                let force = lean(force_base, expression);
+                let force = lean(force_base, expression, keys_mode);
                 if st != *sent_st || force != *sent_force {
                     (*sent_st, *sent_force) = (st, force);
                     for v in rack.voices_mut() {
@@ -1133,5 +1189,9 @@ impl Plugin for Dynamo {
 
     fn face(params: &DynamoParams) -> Option<Face> {
         Some(crate::editor::face(params))
+    }
+
+    fn presets(params: &DynamoParams) -> Vec<Preset> {
+        crate::presets::presets(params)
     }
 }

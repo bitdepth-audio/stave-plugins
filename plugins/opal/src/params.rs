@@ -48,6 +48,16 @@ param_enum! {
 }
 
 param_enum! {
+    /// Where TIMBRE and PRESSURE come from. NOTE: each note's own
+    /// expression (MPE, MIDI 2.0, CLAP, VST3); the mod wheel and
+    /// aftertouch open every voice's brightness as they always have.
+    /// KEYS: a keyboard plays the same per-note path — the mod wheel
+    /// is every note's TIMBRE (rest = the patch as voiced, full = up)
+    /// and channel aftertouch every note's PRESSURE.
+    pub const EXPR_SOURCES: ExprSource = ["NOTE", "KEYS"];
+}
+
+param_enum! {
     /// Modulation destinations (APPEND-only — step indices are
     /// state) — the DECLARED allowlist. The
     /// modulator LEVELS are the FM-musical ones: LFO→LEVEL 2 is the
@@ -91,6 +101,13 @@ pub struct OpalParams {
     pub lfo2_sync: EnumParam<LfoSync>,
     pub lfo2_rise: FloatParam,
     pub lfo2_trig: EnumParam<LfoTrig>,
+    /// Per-note TIMBRE → every modulator's index: octaves of index
+    /// either side of the patch (timbre 0.5 = as voiced).
+    pub timbre_index: FloatParam,
+    /// Per-note PRESSURE → op 4's feedback, added to the knob.
+    pub press_feedback: FloatParam,
+    /// NOTE or KEYS (see [`EXPR_SOURCES`]).
+    pub expr_source: EnumParam<ExprSource>,
     /// The modulation routes: seven ordinary params per slot (see
     /// `RouteParams`), so automation, state and presets cover them.
     #[param(group)]
@@ -205,6 +222,20 @@ impl Default for OpalParams {
             .group("Mod")
             .smooth(Smooth::Off),
             lfo2_trig: EnumParam::new(ParamId(92), "lfo2 trig", LfoTrig(0)).group("Mod"),
+            timbre_index: FloatParam::new(ParamId(93), "timbre index", Range::linear(0.0, 2.0))
+                .default(1.0)
+                .group("Expression")
+                .smooth(Smooth::Off),
+            press_feedback: FloatParam::new(
+                ParamId(94),
+                "press feedback",
+                Range::linear(0.0, 1.0),
+            )
+            .default(0.6)
+            .group("Expression")
+            .smooth(Smooth::Off),
+            expr_source: EnumParam::new(ParamId(95), "expr source", ExprSource(0))
+                .group("Expression"),
             lfo_rate: FloatParam::new(ParamId(7), "lfo rate", Range::log(0.05, 12.0))
                 .default(1.2)
                 .unit(Unit::Hz)

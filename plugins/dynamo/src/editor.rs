@@ -3,12 +3,14 @@
 //! needles and amber gauges).
 //!
 //! ```text
-//! header   DYNAMO · MACHINE/VOICE/ROUTES/MOTION pager · bypass
+//! header   DYNAMO · preset · MACHINE/VOICE/ROUTES/MOTION pager ·
+//!          bypass
 //! MACHINE  the living diagram (five engine taps) over the six
 //!          macros, each with its MOTION (source + depth of the
 //!          pre-wired route slot 5–10 that drives it)
 //! VOICE    ENVELOPE · ROTOR / WIRES · LIFE
-//! ROUTES   LFO · the four free route slots (rows 1–4)
+//! ROUTES   LFO · EXPRESSION (source, valve, timbre) · the four
+//!          free route slots (rows 1–4)
 //! MOTION   the six motion slots in full (rows 5–10)
 //! ```
 
@@ -84,6 +86,7 @@ pub fn face(p: &DynamoParams) -> Face {
 
     let header = row(vec![
         Title::new("DYNAMO").tagline("the impossible machine").node(),
+        Presets { width: 188.0 }.node(),
         Pager::new(PAGES, &["MACHINE", "VOICE", "ROUTES", "MOTION"]).node(),
         Footswitch::bypass(p.bypass.bind()).compact().node(),
     ])
@@ -173,9 +176,25 @@ pub fn face(p: &DynamoParams) -> Face {
         .gap(gap)
         .align(Align::Center),
     );
+    // Per-note expression: where it comes from (NOTE or KEYS), how far
+    // pressure closes each note's valve, how far timbre moves the wire.
+    let expression = Plate::titled("EXPRESSION").around(
+        row(vec![
+            Toggle::new(p.expr_source.bind()).label("FROM").node(),
+            Knob::new(p.press_valve.bind()).label("VALVE").node(),
+            Knob::new(p.timbre_bright.bind()).label("TIMBRE").node(),
+        ])
+        .gap(8.0)
+        .align(Align::Center),
+    );
     // Six motion rows share one page: strips sit closer than plates.
     let strip = theme.space(0);
-    let routes_page = column(vec![lfo, routes_plate(p, "ROUTES", 0..4, strip)]).gap(gap).align(Align::Stretch);
+    let routes_page = column(vec![
+        row(vec![lfo, expression]).gap(gap).align(Align::Stretch),
+        routes_plate(p, "ROUTES", 0..4, strip),
+    ])
+    .gap(gap)
+    .align(Align::Stretch);
     let motion_page = routes_plate(p, "MOTION · ONE PER MACRO", 4..10, strip);
 
     let pages = pages(PAGES, vec![machine, voice_page, routes_page, motion_page]);

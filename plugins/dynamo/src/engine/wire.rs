@@ -31,7 +31,7 @@ use stave::prelude::*;
 /// Detune between the pair, in cents (SPREAD-adjacent chorus).
 pub(super) const PAIR_CENTS: f32 = 4.0;
 /// Loop damping (HF loss per trip): fixed gentle brightness decay.
-const DAMP: f32 = 0.25;
+pub(super) const DAMP: f32 = 0.25;
 /// Ring-energy gate for `alive()` (~ −80 dBFS).
 const ALIVE_FLOOR: f32 = 1e-4;
 
@@ -119,9 +119,13 @@ impl Wire {
         // Loop-filter compensation: the damping one-pole is worth
         // ~DAMP samples of group delay; each allpass its DC group
         // delay (1+a)/(1−a) — under-compensating tunes the whole
-        // wire flat (measured: −1 Hz on partial 2).
+        // wire flat (measured: −1 Hz on partial 2). A per-note
+        // damping (TIMBRE) adds what its one-pole's DC group delay
+        // d/(1−d) differs from the voiced one's: compensating by d
+        // alone tuned felt (d 0.6) 6 cents flat of the voiced wire.
         let ap_delay = 4.0 * (1.0 + self.stiff_a) / (1.0 - self.stiff_a).max(0.05);
-        self.len = (period - 1.0 - self.damp - ap_delay.min(period * 0.5)).max(2.0);
+        let damp_delay = self.damp / (1.0 - self.damp) - DAMP / (1.0 - DAMP);
+        self.len = (period - 1.0 - DAMP - damp_delay - ap_delay.min(period * 0.5)).max(2.0);
         // Per-trip loss for a T60 of `ring_s` seconds.
         self.g = t60_gain(period, ring_s * sr);
     }

@@ -7,7 +7,8 @@
 //! VOICE    ALGORITHM (stepper + live wiring diagram + feedback,
 //!          vel→bright, output) · OPERATORS (OP 1–4 pager; each page
 //!          an ADSR picture over ratio, level, A D S R)
-//! LFO      LFO 1 · LFO 2
+//! LFO      LFO 1 · LFO 2 · EXPRESSION (source, timbre→index,
+//!          pressure→feedback)
 //! MOD      four route slots, one row each
 //! ```
 //!
@@ -148,10 +149,22 @@ pub fn face(p: &OpalParams) -> Face {
     );
     let voice_page = row(vec![algorithm, operators]).gap(gap).align(Align::Stretch);
 
-    // ---- LFO -----------------------------------------------------
+    // ---- LFO · EXPRESSION -----------------------------------------
+    // Per-note expression: where it comes from (NOTE or KEYS), how
+    // far timbre moves the index, how far pressure feeds op 4 back.
+    let expression = Plate::titled("EXPRESSION").around(
+        row(vec![
+            Toggle::new(p.expr_source.bind()).label("FROM").node(),
+            Knob::new(p.timbre_index.bind()).label("TIMBRE→IDX").node(),
+            Knob::new(p.press_feedback.bind()).label("PRESS→FB").node(),
+        ])
+        .gap(gap + 8.0)
+        .align(Align::Center),
+    );
     let lfo_page = column(vec![
         lfo_plate("LFO 1", &p.lfo_rate, &p.lfo_rise, &p.lfo_shape, &p.lfo_sync, &p.lfo_trig, gap),
         lfo_plate("LFO 2", &p.lfo2_rate, &p.lfo2_rise, &p.lfo2_shape, &p.lfo2_sync, &p.lfo2_trig, gap),
+        expression,
     ])
     .gap(gap)
     .align(Align::Stretch);

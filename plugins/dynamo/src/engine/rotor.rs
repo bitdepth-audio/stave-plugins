@@ -59,6 +59,9 @@ pub(super) struct Rotor {
     /// freewheel down (3× slower — flywheels coast).
     k_up: f32,
     k_down: f32,
+    /// The steam valve's hold on the motor: scales the spin-up (1 =
+    /// the MASS knob's torque).
+    torque: f32,
     poles: f32,
     wheel: u16,
 }
@@ -71,6 +74,7 @@ impl Rotor {
             phase: 0.0,
             k_up: 1.0,
             k_down: 1.0,
+            torque: 1.0,
             poles: 4.0,
             wheel: 0xFFFF,
         }
@@ -83,6 +87,11 @@ impl Rotor {
         self.k_down = tau_coeff(seconds(f64::from(3.0 * tau)), sample_rate);
         self.poles = poles;
         self.wheel = wheel;
+    }
+
+    /// The valve's share of the motor's torque (0..1].
+    pub fn set_torque(&mut self, torque: f32) {
+        self.torque = torque;
     }
 
     pub fn command(&mut self, hz: f32) {
@@ -130,7 +139,7 @@ impl Rotor {
     #[inline]
     pub fn tick(&mut self) -> f32 {
         let k = if self.target > self.rate {
-            self.k_up
+            self.k_up * self.torque
         } else {
             self.k_down
         };

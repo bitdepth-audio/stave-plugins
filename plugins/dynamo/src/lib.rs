@@ -7,6 +7,7 @@
 //! ```text
 //! lib.rs      ← you are here: the crate's map and its export
 //! params.rs   every knob, with its forever-stable id
+//! presets.rs  the factory presets (expressive, each with a KEYS twin)
 //! editor.rs   the face, a pure function of params
 //! machine.rs  the living machine diagram (a Display draw fn)
 //! engine/     the ENGINE half (split when the matrix arrived —
@@ -15,6 +16,8 @@
 //!               VoiceRack + the event bridge
 //!   matrix.rs the modulation semantics: routes, declared ranges,
 //!               per-voice evaluation
+//!   expression.rs per-note expression's laws: the valve's hold,
+//!               timbre as damping, FORCE's lean, the KEYS bridge
 //! tests/      checks.rs (every generic check, one macro), editor.rs,
 //!               and THE LAWS (pitch, velocity, release,
 //!               steal, mid-block starts — tests/properties.rs)
@@ -27,8 +30,9 @@ mod editor;
 mod engine;
 mod machine;
 mod params;
+mod presets;
 
-pub use engine::{Dynamo, DynamoTaps};
+pub use engine::{keys_timbre, Dynamo, DynamoTaps};
 pub use params::DynamoParams;
 
 stave::export!(Dynamo, vst3_class_ids: {

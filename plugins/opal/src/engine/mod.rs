@@ -11,6 +11,14 @@
 //! BRIGHTNESS — it opens every modulator's depth up to
 //! [`WHEEL_BRIGHTNESS`]× (the FM index, what velocity already plays) —
 //! and aftertouch opens the same brightness (the more of the two wins).
+//!
+//! PER-NOTE EXPRESSION: each note's own pitch adds to the bend (glides
+//! and microtonal tunings, exact in the f64 increments); its TIMBRE
+//! scales every modulator's index by `2^(depth·(2t − 1))` (t = 0.5 is
+//! the patch as voiced); its PRESSURE adds to op 4's feedback. With
+//! `expr source` KEYS the mod wheel and aftertouch become every note's
+//! timbre and pressure ([`keys_timbre`]): the same voice path, so a
+//! keyboard and an MPE controller sound alike.
 
 use stave::dsp::{
     hz_of_key, mod_lfo_rate, rise, standard_sources, sympathy, tau_coeff, Adsr, AdsrConfig,
@@ -20,7 +28,7 @@ use stave::expression::DEFAULT_BEND_SEMITONES;
 use stave::prelude::*;
 use stave::NoteExpressionKind as X;
 
-use crate::params::{LfoTrig, OpalParams};
+use crate::params::{ExprSource, LfoTrig, OpalParams};
 
 mod matrix;
 pub(crate) mod operators;
@@ -36,6 +44,52 @@ const VOICE_GAIN: f32 = 0.25;
 /// Modulator depth at full wheel (or pressure), times the knobs': twice
 /// the FM index, +6 dB of sidebands.
 pub const WHEEL_BRIGHTNESS: f32 = 2.0;
+
+/// KEYS: the mod wheel as a note's TIMBRE. At rest (0) it is 0.5, the
+/// patch as voiced, and full wheel is timbre 1.
+pub fn keys_timbre(wheel: f32) -> f32 {
+    0.5 + 0.5 * wheel
+}
+
+/// KEYS: the mod wheel and channel aftertouch become every note's
+/// TIMBRE and PRESSURE on the rack's own per-note path. A move goes to
+/// every note, and a new note starts where they are (the rack snaps a
+/// value on its note-on frame). A controller that has never left rest
+/// sends nothing, so its kind stays untouched and plays the plain path.
+fn keys_expression<V: Voice, const N: usize>(
+    rack: &mut VoiceRack<V, N>,
+    expression: &Expression,
+    sent: &mut [Option<f32>; 2],
+    on: Option<VoiceEvent>,
+    timbre: impl Fn(f32) -> f32,
+) {
+    let kinds = [X::Timbre, X::Pressure];
+    let now = [
+        timbre(expression.mod_wheel as f32),
+        expression.pressure as f32,
+    ];
+    let rest = [timbre(0.0), 0.0];
+    for i in 0..2 {
+        if sent[i] != Some(now[i]) && (sent[i].is_some() || now[i] != rest[i]) {
+            sent[i] = Some(now[i]);
+            rack.dispatch(VoiceEvent::Expression {
+                id: -1,
+                key: -1,
+                channel: -1,
+                kind: kinds[i],
+                value: now[i],
+            });
+        } else if let (Some(VoiceEvent::On { id, key, channel, .. }), Some(value)) = (on, sent[i]) {
+            rack.dispatch(VoiceEvent::Expression {
+                id,
+                key,
+                channel,
+                kind: kinds[i],
+                value,
+            });
+        }
+    }
+}
 
 /// One note: the FM core + its four envelope instances.
 pub struct OpalVoice {
@@ -68,6 +122,10 @@ pub struct OpalVoice {
     note_timbre_last: Option<f32>,
     note_timbre_factor: f32,
     note_pressure: Option<f32>,
+    /// `timbre index` (octaves of index across timbre) and `press
+    /// feedback` (feedback at full pressure), block rate.
+    timbre_depth: f32,
+    press_feedback: f32,
     glide: f32,
     sample_rate: f32,
     lags: [f32; 4],
@@ -93,6 +151,8 @@ impl OpalVoice {
             note_timbre_last: None,
             note_timbre_factor: 1.0,
             note_pressure: None,
+            timbre_depth: 1.0,
+            press_feedback: 0.6,
             glide: 1.0,
             sample_rate: 48_000.0,
             lags: [0.0; 4],
@@ -132,6 +192,16 @@ impl OpalVoice {
             env.set(&config);
         }
         self.retune();
+    }
+
+    /// Block rate: the expression depths. A new timbre depth
+    /// recomputes the index factor on the next expressive tick.
+    fn set_expression_depths(&mut self, timbre_depth: f32, press_feedback: f32) {
+        if timbre_depth != self.timbre_depth {
+            self.timbre_depth = timbre_depth;
+            self.note_timbre_last = None;
+        }
+        self.press_feedback = press_feedback;
     }
 
     fn retune(&mut self) {
@@ -236,7 +306,7 @@ impl Voice for OpalVoice {
             set.levels[i + 1] = (set.levels[i + 1] + self.disp.levels[i]).clamp(0.0, 1.0);
         }
         set.feedback =
-            (set.feedback + self.disp.feedback + self.note_pressure.map_or(0.0, |p| 0.6 * p))
+            (set.feedback + self.disp.feedback + self.note_pressure.map_or(0.0, |p| self.press_feedback * p))
                 .clamp(0.0, 1.0);
         let pitch_st = self.disp.pitch_st + self.expr.0 + self.note_pitch;
         let mut inc = if pitch_st.abs() > 1e-4 {
@@ -273,10 +343,10 @@ impl Voice for OpalVoice {
         self.note_timbre = x.touched(X::Timbre).then(|| x.get(X::Timbre));
         if let Some(t) = self.note_timbre.filter(|t| {
             self.note_timbre_last
-                .map_or(true, |old| (old - *t).abs() > 1.0 / 1024.0)
+                .is_none_or(|old| (old - *t).abs() > 1.0 / 1024.0)
         }) {
             self.note_timbre_last = Some(t);
-            self.note_timbre_factor = (2.0 * t - 1.0).exp2();
+            self.note_timbre_factor = (self.timbre_depth * (2.0 * t - 1.0)).exp2();
         }
         self.note_pressure = x.touched(X::Pressure).then(|| x.get(X::Pressure));
         self.tick()
@@ -323,6 +393,9 @@ pub struct Opal {
     /// to the voices.
     expression: Expression,
     expr: (f32, f32),
+    /// KEYS: the timbre and pressure last given every note, each None
+    /// until its controller first moves.
+    keys: [Option<f32>; 2],
     taps: OpalTaps,
     /// What the block-rate modulation matrix costs, evaluated per voice
     /// (`matrix_ns_per_sample`, `matrix_load`).
@@ -368,6 +441,7 @@ impl Plugin for Opal {
             ensemble: Ensemble::default(),
             expression: Expression::new(),
             expr: (0.0, 1.0),
+            keys: [None; 2],
             taps: OpalTaps::new(telemetry),
             matrix_cost: CostTaps::new(telemetry, cost_tap_ids!("matrix")),
             voices_cost: CostTaps::new(telemetry, cost_tap_ids!("voices")),
@@ -392,6 +466,7 @@ impl Plugin for Opal {
         self.rack.reset();
         self.expression.reset();
         self.expr = (0.0, 1.0);
+        self.keys = [None; 2];
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
@@ -544,6 +619,13 @@ impl Plugin for Opal {
             tap.set(f64::from(slot.source(&shown).unwrap_or(0.0)));
         }
 
+        let (timbre_depth, press_feedback) =
+            (p.timbre_index.value(), p.press_feedback.value());
+        for v in self.rack.voices_mut() {
+            v.set_expression_depths(timbre_depth, press_feedback);
+        }
+        let keys_mode = p.expr_source.value() == ExprSource(1);
+
         // 2. The audio block: the host-event → VoiceEvent bridge at
         //    sample offsets, around the rack's tick.
         let mut output = self.output.ramp(block, &p.output);
@@ -551,18 +633,24 @@ impl Plugin for Opal {
         let mut notes = EventCursor::new(block.events());
         let ensemble = &mut self.ensemble;
         let (expression, sent) = (&mut self.expression, &mut self.expr);
+        let keys = &mut self.keys;
         self.voices_cost.measure(frames, || {
             block.lanes::<2>().run(|fr| {
                 for event in notes.due(fr.index()) {
-                    if let Some(VoiceEvent::On { hz, velocity, .. }) =
-                        stave::play(rack, expression, event, hz_of_key)
-                    {
+                    let on = stave::play(rack, expression, event, hz_of_key);
+                    if let Some(VoiceEvent::On { hz, velocity, .. }) = on {
                         ensemble.note_on(Hz::new(hz), velocity);
                     }
+                    if keys_mode {
+                        keys_expression(rack, expression, keys, on, keys_timbre);
+                    }
                 }
-                let bright = 1.0
-                    + (WHEEL_BRIGHTNESS - 1.0)
-                        * expression.mod_wheel.max(expression.pressure) as f32;
+                let bright = if keys_mode {
+                    1.0
+                } else {
+                    1.0 + (WHEEL_BRIGHTNESS - 1.0)
+                        * expression.mod_wheel.max(expression.pressure) as f32
+                };
                 let expr = (
                     expression.bend_semitones(DEFAULT_BEND_SEMITONES) as f32,
                     bright,
