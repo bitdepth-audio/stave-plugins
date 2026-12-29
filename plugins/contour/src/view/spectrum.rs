@@ -459,7 +459,7 @@ impl Part for Spectrum {
         let cell = dial_cell(r, 0);
         fill_rect(s, Rect { x: rule_x, y: cell.y - GROUP_H + 2.0, w: 1.0, h: cell.h + GROUP_H - 6.0 }, LINE);
         for (i, (bind, color)) in self.dials(f).into_iter().enumerate() {
-            let dim = (i == 1 && !has_gain) || ((3..=6).contains(&i) && !has_gain) || (i >= 7 && !res_on);
+            let dim = ((i == 1 || (3..=6).contains(&i)) && !has_gain) || (i >= 7 && !res_on);
             draw_dial(s, f, dial_cell(r, i), bind, DIAL_LABELS[i], color, if dim { Look::Dim } else { Look::Rest });
         }
         let hint = "CLICK A NODE · DRAG IT · LEFT HANDLE Q · RIGHT HANDLE DYNAMIC RANGE";
