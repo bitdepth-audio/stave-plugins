@@ -53,6 +53,10 @@ pub struct Undertow {
     growl: Growl,
     floor: Floor,
     note: f32,
+    /// Frames since the filters last followed the tuning: carried across
+    /// blocks, so a host's split (at its automation points) retunes on
+    /// the same samples as whole blocks do.
+    since_tune: usize,
     sonar: Sonar,
     /// What the machine costs a block: tracker, band, tube, bells and
     /// floor run interleaved per sample, so the frame is the one stage.
@@ -87,6 +91,7 @@ impl Plugin for Undertow {
             growl: Growl::new(),
             floor: Floor::new(),
             note: 55.0,
+            since_tune: 0,
             sonar: Sonar::new(telemetry),
             cost: CostTaps::new(telemetry, cost_tap_ids!("machine")),
         }
@@ -104,6 +109,7 @@ impl Plugin for Undertow {
         self.sonar.prepare(sample_rate);
         self.cost.prepare(sample_rate);
         self.note = 55.0;
+        self.since_tune = 0;
     }
 
     fn reset(&mut self) {
@@ -113,6 +119,7 @@ impl Plugin for Undertow {
         self.growl.reset();
         self.floor.reset();
         self.note = 55.0;
+        self.since_tune = 0;
     }
 
     fn process(&mut self, block: &mut Block<'_>) {
@@ -135,9 +142,8 @@ impl Plugin for Undertow {
         } = self.controls.ramp(block, p);
         let (tracker, sub, root, growl, floor, sonar) =
             (&mut self.tracker, &mut self.sub, &mut self.root, &mut self.growl, &mut self.floor, &mut self.sonar);
-        let note = &mut self.note;
+        let (note, since_tune) = (&mut self.note, &mut self.since_tune);
         let to_step = core::f32::consts::TAU / self.sample_rate;
-        let mut frame = 0usize;
 
         let frames = block.frames();
         let lanes = block.lanes::<2>();
@@ -150,14 +156,14 @@ impl Plugin for Undertow {
             *note = tracker.tick(mid);
             let (focus, drive, width) = (focus_ramp.next(), drive_ramp.next(), width_ramp.next());
             let (floor_hz, root_db) = (floor_ramp.next(), root_ramp.next());
-            if frame.is_multiple_of(CONTROL_FRAMES) {
+            if *since_tune == 0 {
                 sub.set(focus, drive);
                 sub.tune(*note);
                 root.tune(*note, root_db, width);
                 growl.tune(*note);
                 floor.set(floor_hz);
             }
-            frame += 1;
+            *since_tune = (*since_tune + 1) % CONTROL_FRAMES;
 
             let low = sub.tick(mid, *note * to_step, ratio) * sub_ramp.next() * tracker.presence();
             let grit = growl.tick(mid, growl_ramp.next());

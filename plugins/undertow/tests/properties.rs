@@ -14,9 +14,10 @@
 //! * FLOOR is a 4-pole Butterworth: −3 dB at its corner, −36 dB an
 //!   octave and a half under, flat above.
 //! * Everything maxed on noise stays bounded.
-//! * The output is the same however many times the host prepares the
-//!   plugin first (a VST3 host prepares it at setup and again at
-//!   activation).
+//! * The output is the same however the host splits the blocks (a VST3
+//!   host splits them at its automation points), and however many times
+//!   it prepares the plugin first (a VST3 host prepares it at setup and
+//!   again at activation).
 
 use stave_test::PluginHarness;
 use stave_undertow_vst3::{Undertow, UndertowTaps};
@@ -288,6 +289,35 @@ fn everything_maxed_is_bounded() {
     // ceiling is what those gains honestly reach, nothing runs away.
     let peak = out.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     assert!(out.iter().all(|x| x.is_finite()) && peak < 0.9 * 12.0, "peak {peak}");
+}
+
+/// The same render in blocks of `sizes` (cycled), each at most BLOCK.
+fn run_split(set: &Set, input: &[f32], sizes: &[usize]) -> Vec<f32> {
+    let mut h = harness(set);
+    let mut out = Vec::with_capacity(input.len());
+    let (mut at, mut i) = (0, 0);
+    while at < input.len() {
+        let n = sizes[i % sizes.len()].min(input.len() - at);
+        i += 1;
+        for ch in h.inputs_mut() {
+            ch[..n].copy_from_slice(&input[at..at + n]);
+        }
+        h.process_frames(n, &[], &[]);
+        out.extend_from_slice(&h.outputs()[0][..n]);
+        at += n;
+    }
+    out
+}
+
+#[test]
+fn the_output_is_the_same_however_the_blocks_are_split() {
+    // A bend, so the tuning moves under every control-rate retune.
+    let input = bass(secs(2.0), 0.5, |t| 55.0 * (1.0 + t));
+    let set = with(clean(), &[("drive", 0.5), ("root", 6.0), ("growl", 0.5), ("floor", 30.0)]);
+    let (whole, _) = run(&set, &input);
+    let split = run_split(&set, &input, &[100, 37, 256, 1, 255, 64]);
+    let worst = whole.iter().zip(&split).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(worst == 0.0, "split blocks differ from whole ones by up to {:.1} dBFS", 20.0 * worst.log10());
 }
 
 #[test]
