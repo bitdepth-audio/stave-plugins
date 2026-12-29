@@ -41,6 +41,11 @@ const MASK: usize = RING - 1;
 /// Allpass sections in the stiffness filter.
 pub const SECTIONS: usize = 4;
 
+/// A damping change (a release, the palm) glides in over this long: a
+/// loss switched in one sample steps what the loop plays, and the coil
+/// hears the step as a click.
+const DAMPING_GLIDE_S: f64 = 0.005;
+
 /// The loss filter's phase lag (radians) at `w`.
 fn loss_lag(p: f64, w: f64) -> f64 {
     (p * w.sin()).atan2(1.0 - p * w.cos())
@@ -63,11 +68,7 @@ pub struct Damping {
 
 impl Damping {
     fn scaled(self, k: f64) -> Self {
-        Self {
-            t_lo: self.t_lo * k,
-            t_hi: self.t_hi * k,
-            ..self
-        }
+        Self { t_lo: self.t_lo * k, t_hi: self.t_hi * k, ..self }
     }
 }
 
@@ -83,11 +84,7 @@ pub fn fit_loss(f0: f64, fs: f64, d: Damping) -> (f64, f64) {
     let mh = 10f64.powf(-3.0 / (t_hi * f0));
     let r2 = (mh / m0).powi(2);
     let c = (w0.cos() - r2 * wh.cos()) / (1.0 - r2);
-    let p = if c > 1.0 {
-        (c - (c * c - 1.0).sqrt()).clamp(0.0, 0.999)
-    } else {
-        0.0
-    };
+    let p = if c > 1.0 { (c - (c * c - 1.0).sqrt()).clamp(0.0, 0.999) } else { 0.0 };
     let g = m0 * (1.0 - 2.0 * p * w0.cos() + p * p).sqrt() / (1.0 - p);
     (g.min(0.999_999), p)
 }
@@ -113,10 +110,7 @@ struct Ring {
 
 impl Ring {
     fn new() -> Self {
-        Self {
-            buf: vec![0.0; RING],
-            w: 0,
-        }
+        Self { buf: vec![0.0; RING], w: 0 }
     }
     #[inline]
     fn push(&mut self, x: f32) {
@@ -138,8 +132,7 @@ impl Ring {
         let fm1 = f + 1.0;
         let f1 = f - 1.0;
         let f2 = f - 2.0;
-        -xm1 * f * f1 * f2 / 6.0 + x0 * fm1 * f1 * f2 / 2.0 - x1 * fm1 * f * f2 / 2.0
-            + x2 * fm1 * f * f1 / 6.0
+        -xm1 * f * f1 * f2 / 6.0 + x0 * fm1 * f1 * f2 / 2.0 - x1 * fm1 * f * f2 / 2.0 + x2 * fm1 * f * f1 / 6.0
     }
     /// Linear read `d` samples back (`d ≥ 1`).
     #[inline]
@@ -171,12 +164,12 @@ struct Loop {
     ratio: f32,
     /// Period (samples) the line was last set for.
     period: f32,
-    stop_from: f32,
-    stop_to: f32,
-    stop_left: u32,
-    stop_len: u32,
-    pending_shape: Vec<f32>,
-    pending_len: usize,
+    /// A glide of the loop's filters: per-sample steps of `b0`, `p`,
+    /// the filter delay and `a`, their targets, and the samples left
+    /// (0: not gliding).
+    glide: [f32; 4],
+    glide_to: [f32; 4],
+    glide_left: u32,
 }
 
 impl Loop {
@@ -191,12 +184,9 @@ impl Loop {
             filter_delay: 0.0,
             ratio: 1.0,
             period: 100.0,
-            stop_from: 1.0,
-            stop_to: 1.0,
-            stop_left: 0,
-            stop_len: 0,
-            pending_shape: vec![0.0; RING],
-            pending_len: 0,
+            glide: [0.0; 4],
+            glide_to: [0.0; 4],
+            glide_left: 0,
         }
     }
 
@@ -204,27 +194,51 @@ impl Loop {
         self.ring.clear();
         self.z = 0.0;
         self.ap = [0.0; SECTIONS];
-        self.stop_from = 1.0;
-        self.stop_to = 1.0;
-        self.stop_left = 0;
-        self.stop_len = 0;
-        self.pending_shape.fill(0.0);
-        self.pending_len = 0;
+        self.end_glide();
     }
 
     /// Set the loss filter for `t_lo`/`t_hi` at `f0`, and re-derive the
     /// filters' phase delay at the fundamental.
     fn set_loss(&mut self, f0: f64, fs: f64, d: Damping) {
+        self.end_glide();
         let (g, p) = fit_loss(f0, fs, d);
         self.b0 = (g * (1.0 - p)) as f32;
         self.p = p as f32;
         self.update_delay(f0, fs);
     }
 
+    /// The loss for `d` at `f0` and the stiffness `a`, reached over
+    /// `samples`.
+    fn glide_to(&mut self, f0: f64, fs: f64, d: Damping, a: f32, samples: u32) {
+        let from = [self.b0, self.p, self.filter_delay, self.a];
+        self.a = a;
+        self.set_loss(f0, fs, d);
+        let to = [self.b0, self.p, self.filter_delay, self.a];
+        if samples <= 1 || from == to {
+            return;
+        }
+        let n = samples as f32;
+        self.glide = core::array::from_fn(|i| (to[i] - from[i]) / n);
+        self.glide_to = to;
+        self.glide_left = samples;
+        [self.b0, self.p, self.filter_delay, self.a] = from;
+    }
+
+    /// The stiffness the loop is at, or gliding to.
+    fn target_a(&self) -> f32 {
+        if self.glide_left > 0 { self.glide_to[3] } else { self.a }
+    }
+
+    fn end_glide(&mut self) {
+        if self.glide_left > 0 {
+            [self.b0, self.p, self.filter_delay, self.a] = self.glide_to;
+            self.glide_left = 0;
+        }
+    }
+
     fn update_delay(&mut self, f0: f64, fs: f64) {
         let w0 = core::f64::consts::TAU * f0 / fs;
-        let lag =
-            loss_lag(f64::from(self.p), w0) + SECTIONS as f64 * allpass_lag(f64::from(self.a), w0);
+        let lag = loss_lag(f64::from(self.p), w0) + SECTIONS as f64 * allpass_lag(f64::from(self.a), w0);
         self.filter_delay = (lag / w0) as f32;
     }
 
@@ -236,6 +250,17 @@ impl Loop {
     /// One sample round the loop at `period` samples.
     #[inline]
     fn tick(&mut self, period: f32) -> f32 {
+        if self.glide_left > 0 {
+            self.glide_left -= 1;
+            if self.glide_left == 0 {
+                [self.b0, self.p, self.filter_delay, self.a] = self.glide_to;
+            } else {
+                self.b0 += self.glide[0];
+                self.p += self.glide[1];
+                self.filter_delay += self.glide[2];
+                self.a += self.glide[3];
+            }
+        }
         self.period = period;
         let x = self.ring.lagrange(self.line(period));
         let mut v = self.b0 * x + self.p * self.z;
@@ -245,25 +270,6 @@ impl Loop {
             let y = a * v + *s;
             *s = v - a * y;
             v = y;
-        }
-        if self.stop_left > 0 {
-            let done = self.stop_len - self.stop_left + 1;
-            let x = done as f32 / self.stop_len as f32;
-            let raised_cosine = 0.5 - 0.5 * (core::f32::consts::PI * x).cos();
-            let gain = self.stop_from + (self.stop_to - self.stop_from) * raised_cosine;
-            let previous_x = (done - 1) as f32 / self.stop_len as f32;
-            let previous_cosine = 0.5 - 0.5 * (core::f32::consts::PI * previous_x).cos();
-            let previous_gain = self.stop_from + (self.stop_to - self.stop_from) * previous_cosine;
-            let state_gain = gain / previous_gain;
-            v *= gain;
-            self.z *= state_gain;
-            for state in &mut self.ap {
-                *state *= state_gain;
-            }
-            self.stop_left -= 1;
-            if self.stop_left == 0 && self.pending_len > 0 {
-                self.excite_now();
-            }
         }
         self.ring.push(v);
         v
@@ -278,37 +284,22 @@ impl Loop {
 
     /// Scale what the next period will play (a pick or a palm stopping
     /// the string).
-    fn stop(&mut self, keep: f32, samples: u32) {
-        self.stop_from = 1.0;
-        self.stop_to = keep;
-        self.stop_len = samples.max(1);
-        self.stop_left = self.stop_len;
+    fn stop(&mut self, keep: f32) {
+        let n = (self.line(self.period) as usize + 2).min(RING - 1);
+        for d in 1..=n {
+            let i = self.ring.w.wrapping_sub(d) & MASK;
+            self.ring.buf[i] *= keep;
+        }
+        self.z *= keep;
+        for s in &mut self.ap {
+            *s *= keep;
+        }
     }
 
     /// Add `shape` (one period, oldest first) to what the next period
     /// plays.
     fn excite(&mut self, shape: &[f32]) {
         let n = shape.len().min(RING - 1);
-        if self.stop_left > 0 {
-            for (dst, &x) in self.pending_shape[..n].iter_mut().zip(&shape[..n]) {
-                *dst += x;
-            }
-            self.pending_len = self.pending_len.max(n);
-            return;
-        }
-        self.excite_now_with(shape, n);
-    }
-
-    fn excite_now(&mut self) {
-        let n = self.pending_len;
-        let pending = core::mem::take(&mut self.pending_shape);
-        self.pending_len = 0;
-        self.excite_now_with(&pending[..n], n);
-        self.pending_shape = pending;
-        self.pending_shape.fill(0.0);
-    }
-
-    fn excite_now_with(&mut self, shape: &[f32], n: usize) {
         for (j, &x) in shape[..n].iter().enumerate() {
             let i = self.ring.w.wrapping_sub(n - j) & MASK;
             self.ring.buf[i] += x;
@@ -342,8 +333,6 @@ pub struct Pluck {
     pub angle: f32,
     /// What survives of the old vibration (1: nothing stops it).
     pub keep: f32,
-    /// Plectrum contact time in samples for stopping a ringing string.
-    pub catch_samples: u32,
     /// Scrape noise on a wound string, relative to the amplitude.
     pub scrape: f32,
 }
@@ -371,15 +360,7 @@ const H_SENSE: f32 = 0.4;
 
 impl WaveString {
     pub fn new(seed: u32) -> Self {
-        Self {
-            v: Loop::new(),
-            h: Loop::new(),
-            shape: vec![0.0; RING],
-            fs: 48_000.0,
-            hz: 110.0,
-            seed: seed | 1,
-            seed0: seed | 1,
-        }
+        Self { v: Loop::new(), h: Loop::new(), shape: vec![0.0; RING], fs: 48_000.0, hz: 110.0, seed: seed | 1, seed0: seed | 1 }
     }
 
     pub fn prepare(&mut self, fs: f64) {
@@ -400,6 +381,8 @@ impl WaveString {
 
     /// Retune and re-voice (a new fret, a new pick or a damping change).
     pub fn set(&mut self, s: &Setting) {
+        self.v.end_glide();
+        self.h.end_glide();
         self.hz = s.hz;
         self.v.a = s.dispersion;
         self.h.a = s.dispersion;
@@ -407,23 +390,40 @@ impl WaveString {
         self.h.ratio = (f64::from(s.detune_cents) / 1200.0).exp2() as f32;
         let fs = self.fs;
         self.v.set_loss(s.hz, fs, s.damping.scaled(V_DECAY));
-        self.h.set_loss(
-            s.hz * f64::from(self.h.ratio),
-            fs,
-            s.damping.scaled(H_DECAY),
-        );
+        self.h.set_loss(s.hz * f64::from(self.h.ratio), fs, s.damping.scaled(H_DECAY));
         let period = (fs / s.hz) as f32;
         self.v.period = period;
         self.h.period = period / self.h.ratio;
     }
 
-    /// Change only the damping (mute, release) at the current pitch.
+    /// Change only the damping (mute, release) at the current pitch,
+    /// gliding to it over [`DAMPING_GLIDE_S`].
     pub fn set_damping(&mut self, d: Damping) {
         let fs = self.fs;
         let hz = self.hz;
-        self.v.set_loss(hz, fs, d.scaled(V_DECAY));
-        self.h
-            .set_loss(hz * f64::from(self.h.ratio), fs, d.scaled(H_DECAY));
+        let n = (DAMPING_GLIDE_S * fs) as u32;
+        let (va, ha) = (self.v.target_a(), self.h.target_a());
+        self.v.glide_to(hz, fs, d.scaled(V_DECAY), va, n);
+        self.h.glide_to(hz * f64::from(self.h.ratio), fs, d.scaled(H_DECAY), ha, n);
+    }
+
+    /// Move the note the string plays to `hz` without touching its
+    /// filters (a hammer-on or a slide: the finger, not a pick, moves;
+    /// [`follow`](Self::follow) brings the filters along the length).
+    pub fn retune(&mut self, hz: f64) {
+        self.hz = hz;
+        let period = (self.fs / hz) as f32;
+        self.v.period = period;
+        self.h.period = period / self.h.ratio;
+    }
+
+    /// Glide the filters, over `samples`, to a string sounding `hz`
+    /// (where a slide has the finger now) with stiffness `dispersion`
+    /// and damping `d`. The note it plays stays put.
+    pub fn follow(&mut self, hz: f64, dispersion: f32, d: Damping, samples: u32) {
+        let fs = self.fs;
+        self.v.glide_to(hz, fs, d.scaled(V_DECAY), dispersion, samples);
+        self.h.glide_to(hz * f64::from(self.h.ratio), fs, d.scaled(H_DECAY), dispersion, samples);
     }
 
     fn noise(&mut self) -> f32 {
@@ -439,11 +439,7 @@ impl WaveString {
     pub fn pluck(&mut self, k: &Pluck) {
         let (sin, cos) = k.angle.sin_cos();
         for (which, share) in [(0, cos), (1, sin)] {
-            let period = if which == 0 {
-                self.v.period
-            } else {
-                self.h.period
-            };
+            let period = if which == 0 { self.v.period } else { self.h.period };
             let lp = if which == 0 { &self.v } else { &self.h };
             let n = (lp.line(period) as usize).clamp(4, RING - 2);
             let beta = k.beta.clamp(0.01, 0.5);
@@ -451,16 +447,8 @@ impl WaveString {
             // u over one period: −y₀(2φ) then +y₀(2 − 2φ).
             for j in 0..n {
                 let phi = j as f32 / p;
-                let (x, sign) = if phi < 0.5 {
-                    (2.0 * phi, -1.0)
-                } else {
-                    (2.0 - 2.0 * phi, 1.0)
-                };
-                let y0 = if x < beta {
-                    x / beta
-                } else {
-                    (1.0 - x) / (1.0 - beta)
-                };
+                let (x, sign) = if phi < 0.5 { (2.0 * phi, -1.0) } else { (2.0 - 2.0 * phi, 1.0) };
+                let y0 = if x < beta { x / beta } else { (1.0 - x) / (1.0 - beta) };
                 self.shape[j] = sign * y0;
             }
             // Scrape: a burst of noise where the pick leaves a wound
@@ -504,7 +492,7 @@ impl WaveString {
             }
             let lp = if which == 0 { &mut self.v } else { &mut self.h };
             if k.keep < 1.0 {
-                lp.stop(k.keep, k.catch_samples);
+                lp.stop(k.keep);
             }
             lp.excite(&self.shape[..n]);
         }
@@ -536,40 +524,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stopping_a_ring_ramps_over_the_pick_catch() {
-        let mut lp = Loop::new();
-        lp.b0 = 1.0;
-        lp.ring.buf.fill(1.0);
-        lp.period = 16.0;
-        for _ in 0..16 {
-            lp.tick(16.0);
-        }
-        lp.stop(0.06, 72);
-        let first = lp.tick(16.0);
-        assert!(
-            (first - 1.0).abs() < 0.01,
-            "first catch sample jumped to {first}"
-        );
-        let mut last = first;
-        for _ in 1..72 {
-            last = lp.tick(16.0);
-        }
-        assert!(last.abs() < 0.1, "catch did not reach its stopped level: {last}");
-    }
-
-    #[test]
     fn the_loss_fit_hits_both_t60s() {
         let fs = 48_000.0;
         let f0 = 110.0;
-        let (g, p) = fit_loss(
-            f0,
-            fs,
-            Damping {
-                t_lo: 6.0,
-                t_hi: 1.0,
-                f_hi: 2_000.0,
-            },
-        );
+        let (g, p) = fit_loss(f0, fs, Damping { t_lo: 6.0, t_hi: 1.0, f_hi: 2_000.0 });
         let mag = |f: f64| {
             let w = core::f64::consts::TAU * f / fs;
             g * (1.0 - p) / (1.0 - 2.0 * p * w.cos() + p * p).sqrt()

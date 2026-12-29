@@ -21,6 +21,7 @@
 mod fretboard;
 mod neck;
 mod pickup;
+mod stiffness;
 mod string;
 mod voice;
 

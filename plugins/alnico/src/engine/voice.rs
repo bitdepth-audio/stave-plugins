@@ -30,6 +30,8 @@ pub(super) struct Voice {
     /// A slide's remaining offset (semitones) and its step per sample.
     pub(super) slide_st: f32,
     pub(super) slide_step: f32,
+    /// Its filters follow a moving finger (a slide, until it lands).
+    pub(super) sliding: bool,
     /// The attack's pitch glide (cents), decaying.
     pub(super) attack_cents: f32,
     /// Let go (the fretting hand damps it).
@@ -58,6 +60,7 @@ impl Voice {
             level: 0.0,
             slide_st: 0.0,
             slide_step: 0.0,
+            sliding: false,
             attack_cents: 0.0,
             released: true,
             last_flux: [0.0; 2],
@@ -79,6 +82,7 @@ impl Voice {
         self.level = 0.0;
         self.slide_st = 0.0;
         self.slide_step = 0.0;
+        self.sliding = false;
         self.attack_cents = 0.0;
         self.released = true;
         self.last_flux = [0.0; 2];
