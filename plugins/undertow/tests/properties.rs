@@ -14,6 +14,9 @@
 //! * FLOOR is a 4-pole Butterworth: −3 dB at its corner, −36 dB an
 //!   octave and a half under, flat above.
 //! * Everything maxed on noise stays bounded.
+//! * The output is the same however many times the host prepares the
+//!   plugin first (a VST3 host prepares it at setup and again at
+//!   activation).
 
 use stave_test::PluginHarness;
 use stave_undertow_vst3::{Undertow, UndertowTaps};
@@ -285,4 +288,25 @@ fn everything_maxed_is_bounded() {
     // ceiling is what those gains honestly reach, nothing runs away.
     let peak = out.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     assert!(out.iter().all(|x| x.is_finite()) && peak < 0.9 * 12.0, "peak {peak}");
+}
+
+#[test]
+fn preparing_again_changes_nothing() {
+    let input = bass(secs(2.0), 0.5, |t| 55.0 * (1.0 + t));
+    let set = with(clean(), &[("drive", 0.15)]);
+    let (once, _) = run(&set, &input);
+    let mut h = harness(&set);
+    h.prepare(44_100.0, BLOCK);
+    h.prepare(FS, BLOCK);
+    let mut twice = Vec::with_capacity(input.len());
+    for chunk in input.chunks(BLOCK) {
+        for ch in h.inputs_mut() {
+            ch[..chunk.len()].copy_from_slice(chunk);
+            ch[chunk.len()..].fill(0.0);
+        }
+        h.process(&[]);
+        twice.extend_from_slice(&h.outputs()[0][..chunk.len()]);
+    }
+    let worst = once.iter().zip(&twice).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(worst == 0.0, "prepared twice differs from once by up to {:.1} dBFS", 20.0 * worst.log10());
 }

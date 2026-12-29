@@ -85,8 +85,13 @@ impl Sub {
         self.pre.prepare(sample_rate);
         self.band.prepare(sample_rate);
         self.tube.prepare(sample_rate);
-        let bypass_farads = 22e-3 / self.tube.cathode_ohms();
-        self.tube.set_bias(Bias::Cathode { bypass_farads });
+        // Rk is the one the stage solves under cathode bias: switch, then
+        // size the cap from it, so the RC is 22 ms from the first prepare
+        // on (a VST3 host prepares at setup and again at activation).
+        for _ in 0..2 {
+            let bypass_farads = 22e-3 / self.tube.cathode_ohms();
+            self.tube.set_bias(Bias::Cathode { bypass_farads });
+        }
         self.coupler.prepare(sample_rate);
         self.reset();
     }
