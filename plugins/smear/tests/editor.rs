@@ -51,6 +51,9 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
         (seed as f32 / u32::MAX as f32 - 0.5) * 0.5
     };
     assert_eq!(ui.update(2.0, &mut canvas), Damage::Full, "the first frame paints the face");
+    // Live content paints at the face's live rate (30 Hz unless the face
+    // sets `live_hz`), so a 60 Hz host finds every other frame clean.
+    let mut painted = 0;
     for frame in 0..60 {
         let block: Vec<f32> = (0..800).map(|_| noise()).collect();
         for input in harness.inputs_mut() {
@@ -62,10 +65,13 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
             Damage::Parts(patches) => {
                 let area: f64 = patches.iter().map(|r| r.w * r.h).sum();
                 assert!(area < 0.4 * w * h, "frame {frame}: repainted {area:.0} of {:.0} pt²", w * h);
+                painted += 1;
             }
+            Damage::None => {}
             other => panic!("frame {frame}: a playing garden repaints its patches, not {other:?}"),
         }
     }
+    assert!(painted >= 30, "a playing garden repaints at the live rate: {painted} of 60 frames");
     // The garden rings on: its taps rest at their floor (−120 dB) some
     // six seconds into the silence.
     for _ in 0..480 {
