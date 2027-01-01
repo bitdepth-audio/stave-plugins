@@ -148,6 +148,13 @@ impl Plugin for Aeolian {
         } = self.controls.ramp(block, p);
         let (detector, strings, ensemble, tone, pans) =
             (&mut self.detector, &mut self.strings, &mut self.ensemble, &mut self.tone, &self.pans);
+        // A chord context is a sympathetic-string tuning: detector energy
+        // outside its chord classes cannot excite the twelve string loops.
+        // With no chord (or N.C.), the instrument keeps its chromatic mode.
+        let chord_tones = block
+            .harmony()
+            .filter(|h| h.root().is_some())
+            .map(|h| h.chord_tones().bits());
         let mut frame = 0usize;
 
         let frames = block.frames();
@@ -173,6 +180,13 @@ impl Plugin for Aeolian {
             let dry = if active >= 2 { [fr.input(0), fr.input(1)] } else { [fr.input(0); 2] };
             let mut exc = [0.0f32; CLASSES];
             detector.tick(0.5 * (dry[0] + dry[1]), s, &mut exc);
+            if let Some(tones) = chord_tones {
+                for (c, e) in exc.iter_mut().enumerate() {
+                    if tones & (1 << c) == 0 {
+                        *e = 0.0;
+                    }
+                }
+            }
             let mut ring = [0.0f32; CLASSES];
             strings.tick(&exc, &mut ring);
             let mut harp = [0.0f32; 2];
