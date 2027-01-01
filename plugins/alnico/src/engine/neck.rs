@@ -7,7 +7,8 @@ use super::fretboard::{
     MAX_STRINGS,
 };
 use super::pickup::{flux, Circuit, CircuitFilter};
-use super::string::{fit_dispersion, Damping, Pluck, Setting};
+use super::stiffness::Stiffness;
+use super::string::{Damping, Pluck, Setting};
 use super::voice::{Pending, Voice};
 use super::{build_of, AlnicoTaps};
 
@@ -16,8 +17,9 @@ use stave::{EventKind, NoteKind};
 
 use crate::params::{AlnicoParams, Attack, Coil, Legato};
 
-/// Frets cached per string (dispersion fits).
-const FRET_SLOTS: usize = 25;
+/// Samples between refits of a sliding string's filters to where the
+/// finger is.
+const SLIDE_REFIT: u64 = 32;
 /// The finger vibrato's rate (Hz) and full-wheel depth (semitones).
 const VIBRATO_HZ: f32 = 5.5;
 const VIBRATO_ST: f32 = 0.6;
@@ -33,6 +35,18 @@ const SILENT: f32 = 2e-6;
 const MUTED_T60: f64 = 3.5;
 /// Samples between circuit redesigns while tone or cable glide.
 const GLIDE_EVERY: u64 = 8;
+
+/// The pickup's points as fractions of the vibrating length, for a
+/// string on `fret` with `slide_st` semitones of a slide still to go.
+/// A slide moves the finger, so the length (and where the coils sit
+/// along it) moves with the pitch; a bend or vibrato is tension and
+/// leaves both where they are. A point that stepped would step the
+/// coil's flux, and the coil hears that as a click.
+#[inline]
+fn pickup_points(pickup_mm: [f64; 2], scale_mm: f64, fret: i16, slide_st: f32) -> [f32; 2] {
+    let len = scale_mm * (-(f64::from(fret) + f64::from(slide_st)) / 12.0).exp2();
+    [(pickup_mm[0] / len) as f32, (pickup_mm[1] / len) as f32]
+}
 
 /// Everything the knobs decide, read once a block.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -63,8 +77,10 @@ pub(super) struct Neck {
     /// bridge; a fretted string's are rescaled per string), and coils.
     pickup_mm: [f64; 2],
     coils: usize,
-    /// Dispersion coefficients per string and fret, NaN until fitted.
-    dispersion: [[f32; FRET_SLOTS]; MAX_STRINGS],
+    /// Semitones each string is tuned down from standard.
+    drop: [i16; MAX_STRINGS],
+    /// The stiffness coefficients, fitted in `prepare`.
+    stiffness: Arc<Stiffness>,
     /// Samples since start (the hand's clock).
     now: u64,
     last_on: u64,
@@ -126,10 +142,8 @@ impl Neck {
         if neck_changed {
             let (all, drop) = tuning_offsets(v.tuning);
             for (s, spec) in build.strings.iter().enumerate() {
-                self.open[s] = spec.open_key - all - if s == 0 { drop } else { 0 };
-            }
-            for row in &mut self.dispersion {
-                row.fill(f32::NAN);
+                self.drop[s] = all + if s == 0 { drop } else { 0 };
+                self.open[s] = spec.open_key - self.drop[s];
             }
             for voice in &mut self.voices {
                 voice.reset();
@@ -161,17 +175,11 @@ impl Neck {
         self.design_circuit();
     }
 
-    fn dispersion_for(&mut self, s: usize, fret: i16, hz: f64) -> f32 {
-        let slot = (fret.max(0) as usize).min(FRET_SLOTS - 1);
-        let cached = self.dispersion[s][slot];
-        if cached.is_finite() {
-            return cached;
-        }
-        let build = self.build();
-        let b = build.strings[s].b_open * (f64::from(fret) / 6.0).exp2();
-        let a = fit_dispersion(hz, self.fs, b);
-        self.dispersion[s][slot] = a;
-        a
+    /// String `s`'s stiffness coefficient stopped at `fret` (fractional
+    /// mid-slide).
+    fn dispersion_at(&self, s: usize, fret: f32) -> f32 {
+        let build = self.params.instrument.value().to_index() as usize;
+        self.stiffness.coefficient(build, s, self.drop[s], fret)
     }
 
     /// The ring times (T60 of fundamental and the 2 kHz region) for
@@ -210,24 +218,53 @@ impl Neck {
     /// Put string `s` on `fret` (pitch, stiffness, damping).
     fn fret_string(&mut self, s: usize, fret: i16, detune_cents: f32) {
         let hz = self.hz_of(s, fret);
-        let dispersion = self.dispersion_for(s, fret, hz);
+        let dispersion = self.dispersion_at(s, f32::from(fret));
         let damping = self.ring_times(s, hz, fret, false);
         let v = &mut self.voices[s];
         v.hz = hz;
         v.fret = fret;
         v.released = false;
+        v.sliding = false;
         v.string.set(&Setting { hz, dispersion, damping, detune_cents });
+    }
+
+    /// Move the finger on string `s` to `fret` with no pick (a hammer,
+    /// a pull-off, a slide): the note changes now, and the length the
+    /// string vibrates over glides there from wherever the finger was,
+    /// in `samples`. The pitch, the pickup points and the filters all
+    /// follow the length, so nothing steps.
+    fn finger_to(&mut self, s: usize, fret: i16, samples: f64) {
+        let hz = self.hz_of(s, fret);
+        let v = &mut self.voices[s];
+        let sounding = v.hz * f64::from((v.slide_st / 12.0).exp2());
+        v.hz = hz;
+        v.fret = fret;
+        v.released = false;
+        v.sliding = true;
+        v.string.retune(hz);
+        v.slide_st = (12.0 * (sounding / hz).log2()) as f32;
+        v.slide_step = v.slide_st / samples.max(1.0) as f32;
+        self.follow_slide(s);
+    }
+
+    /// Refit sliding string `s`'s filters to where the finger is now.
+    fn follow_slide(&mut self, s: usize) {
+        let v = &self.voices[s];
+        let (fret, slide_st, released) = (v.fret, v.slide_st, v.released);
+        let hz = v.hz * f64::from((slide_st / 12.0).exp2());
+        let dispersion = self.dispersion_at(s, f32::from(fret) + slide_st);
+        let damping = self.ring_times(s, hz, fret, released);
+        let v = &mut self.voices[s];
+        v.string.follow(hz, dispersion, damping, SLIDE_REFIT as u32);
+        v.sliding = slide_st != 0.0;
     }
 
     /// Strike string `s` (already fretted) at `velocity`.
     fn pick(&mut self, s: usize, velocity: f32) {
-        let params = self.params.clone();
-        let p = &*params;
-        let build = self.build();
-        let vary = p.vary.value();
-        let finger = p.attack.value() == Attack(1);
-        let bite = p.bite.value();
+        let p = &*self.params;
+        let (vary, finger, bite) = (p.vary.value(), p.attack.value() == Attack(1), p.bite.value());
         let pluck_mm = f64::from(p.pluck.value());
+        let build = self.build();
         let mute = self.mute;
         let fret = self.voices[s].fret;
         let wound = build.strings[s].wound;
@@ -288,8 +325,7 @@ impl Neck {
     fn settle(&mut self, s: usize) {
         let build = self.build();
         let v = &mut self.voices[s];
-        let len = build.scale_mm * (-f64::from(v.fret) / 12.0).exp2();
-        let gammas = [(self.pickup_mm[0] / len) as f32, (self.pickup_mm[1] / len) as f32];
+        let gammas = pickup_points(self.pickup_mm, build.scale_mm, v.fret, v.slide_st);
         let d = v.string.sense(&gammas, self.coils);
         for c in 0..self.coils {
             v.last_flux[c] = flux(d[c], build.reach);
@@ -297,8 +333,8 @@ impl Neck {
     }
 
     fn note_on(&mut self, key: i16, velocity: f32) {
-        let params = self.params.clone();
-        let p = &*params;
+        let p = &*self.params;
+        let (vary, strum_ms) = (p.vary.value(), p.strum.value());
         let legato = if self.ks_slide {
             Legato(2)
         } else if self.ks_hammer {
@@ -353,9 +389,8 @@ impl Neck {
             self.chord_rank = 0;
         }
         self.last_on = self.now;
-        let vary = p.vary.value();
         let jitter = 1.0 + 0.3 * vary * self.rand();
-        let strum = (f64::from(p.strum.value()) * 0.001 * self.fs) as f32 * jitter;
+        let strum = (f64::from(strum_ms) * 0.001 * self.fs) as f32 * jitter;
         let countdown = (self.chord_rank as f32 * strum).max(0.0) as u32;
         let detune = (0.5 + 1.5 * (0.5 + 0.5 * self.rand())) * if self.rand() > 0.0 { 1.0 } else { -1.0 };
         let v = &mut self.voices[s];
@@ -381,24 +416,16 @@ impl Neck {
     /// Hammer (or slide) string `s` to `key`.
     fn legato_to(&mut self, s: usize, key: i16, slide: bool, velocity: f32) {
         let fret = key - self.open[s];
-        let old_hz = self.voices[s].hz;
-        let detune = 0.4;
-        self.fret_string(s, fret, detune);
-        let new_hz = self.voices[s].hz;
+        let up = fret > self.voices[s].fret;
+        // A slide takes `glide`; a hammer's finger lands on the fret in
+        // a couple of milliseconds: the length changes fast, not in one
+        // sample.
+        let seconds = if slide { f64::from(self.params.glide.value()) * 0.001 } else { 0.002 };
+        self.finger_to(s, fret, seconds * self.fs);
         let v = &mut self.voices[s];
         v.push(key);
         v.started = self.now;
-        if slide {
-            let ms = f64::from(self.params.glide.value());
-            let from = (12.0 * (old_hz / new_hz).log2()) as f32;
-            v.slide_st += from;
-            v.slide_step = v.slide_st / ((ms * 0.001 * self.fs).max(1.0) as f32);
-        } else {
-            // The finger lands on the fret in a couple of milliseconds:
-            // the length changes fast, not in one sample.
-            v.slide_st = (12.0 * (old_hz / new_hz).log2()) as f32;
-            v.slide_step = v.slide_st / (0.002 * self.fs) as f32;
-            let up = new_hz > old_hz;
+        if !slide {
             let amp = if up { 0.08 + 0.18 * velocity } else { 0.1 + 0.2 * v.velocity };
             self.tap(s, amp, 0.06);
         }
@@ -418,11 +445,7 @@ impl Neck {
                 // A pull-off back to the note still fretted beneath.
                 let fret = under - self.open[s];
                 let vel = self.voices[s].velocity;
-                let old_hz = self.voices[s].hz;
-                self.fret_string(s, fret, 0.4);
-                let st = (12.0 * (old_hz / self.voices[s].hz).log2()) as f32;
-                self.voices[s].slide_st = st;
-                self.voices[s].slide_step = st / (0.002 * self.fs) as f32;
+                self.finger_to(s, fret, 0.002 * self.fs);
                 self.tap(s, 0.1 + 0.2 * vel, 0.06);
             } else {
                 self.release(s);
@@ -537,6 +560,13 @@ impl Neck {
         attack_decay: f32,
     ) -> f32 {
         self.due(n);
+        if self.now.is_multiple_of(SLIDE_REFIT) {
+            for s in 0..n {
+                if self.voices[s].active && self.voices[s].sliding {
+                    self.follow_slide(s);
+                }
+            }
+        }
         let bend_target = self.expression.bend_semitones(f64::from(self.params.bend.value().round())) as f32;
         self.bend_st += glide * (bend_target - self.bend_st);
         if (bend_target - self.bend_st).abs() < 1e-5 {
@@ -564,10 +594,7 @@ impl Neck {
             v.attack_cents *= attack_decay;
             let st = shared_st + v.slide_st + v.attack_cents * 0.01;
             let ratio = if st == 0.0 { 1.0 } else { (st / 12.0).exp2() };
-            // The pickup's points as fractions of this fret's vibrating
-            // length.
-            let len = scale * (-f64::from(v.fret) / 12.0).exp2();
-            let gammas = [(pickup_mm[0] / len) as f32, (pickup_mm[1] / len) as f32];
+            let gammas = pickup_points(pickup_mm, scale, v.fret, v.slide_st);
             let d = v.string.tick(ratio, &gammas, coils);
             for c in 0..coils {
                 let f = flux(d[c], reach);
@@ -600,7 +627,8 @@ impl Neck {
             open: [40, 45, 50, 55, 59, 64],
             pickup_mm: [42.0, 42.0],
             coils: 1,
-            dispersion: [[f32::NAN; FRET_SLOTS]; MAX_STRINGS],
+            drop: [0; MAX_STRINGS],
+            stiffness: Stiffness::at(48_000.0),
             now: 0,
             last_on: 0,
             chord_rank: 0,
@@ -617,6 +645,7 @@ impl Neck {
 
     pub(super) fn prepare(&mut self, fs: f64) {
         self.fs = fs;
+        self.stiffness = Stiffness::at(fs);
         for v in &mut self.voices {
             v.string.prepare(fs);
         }

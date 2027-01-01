@@ -41,6 +41,11 @@ const MASK: usize = RING - 1;
 /// Allpass sections in the stiffness filter.
 pub const SECTIONS: usize = 4;
 
+/// A damping change (a release, the palm) glides in over this long: a
+/// loss switched in one sample steps what the loop plays, and the coil
+/// hears the step as a click.
+const DAMPING_GLIDE_S: f64 = 0.005;
+
 /// The loss filter's phase lag (radians) at `w`.
 fn loss_lag(p: f64, w: f64) -> f64 {
     (p * w.sin()).atan2(1.0 - p * w.cos())
@@ -159,6 +164,12 @@ struct Loop {
     ratio: f32,
     /// Period (samples) the line was last set for.
     period: f32,
+    /// A glide of the loop's filters: per-sample steps of `b0`, `p`,
+    /// the filter delay and `a`, their targets, and the samples left
+    /// (0: not gliding).
+    glide: [f32; 4],
+    glide_to: [f32; 4],
+    glide_left: u32,
 }
 
 impl Loop {
@@ -173,6 +184,9 @@ impl Loop {
             filter_delay: 0.0,
             ratio: 1.0,
             period: 100.0,
+            glide: [0.0; 4],
+            glide_to: [0.0; 4],
+            glide_left: 0,
         }
     }
 
@@ -180,15 +194,46 @@ impl Loop {
         self.ring.clear();
         self.z = 0.0;
         self.ap = [0.0; SECTIONS];
+        self.end_glide();
     }
 
     /// Set the loss filter for `t_lo`/`t_hi` at `f0`, and re-derive the
     /// filters' phase delay at the fundamental.
     fn set_loss(&mut self, f0: f64, fs: f64, d: Damping) {
+        self.end_glide();
         let (g, p) = fit_loss(f0, fs, d);
         self.b0 = (g * (1.0 - p)) as f32;
         self.p = p as f32;
         self.update_delay(f0, fs);
+    }
+
+    /// The loss for `d` at `f0` and the stiffness `a`, reached over
+    /// `samples`.
+    fn glide_to(&mut self, f0: f64, fs: f64, d: Damping, a: f32, samples: u32) {
+        let from = [self.b0, self.p, self.filter_delay, self.a];
+        self.a = a;
+        self.set_loss(f0, fs, d);
+        let to = [self.b0, self.p, self.filter_delay, self.a];
+        if samples <= 1 || from == to {
+            return;
+        }
+        let n = samples as f32;
+        self.glide = core::array::from_fn(|i| (to[i] - from[i]) / n);
+        self.glide_to = to;
+        self.glide_left = samples;
+        [self.b0, self.p, self.filter_delay, self.a] = from;
+    }
+
+    /// The stiffness the loop is at, or gliding to.
+    fn target_a(&self) -> f32 {
+        if self.glide_left > 0 { self.glide_to[3] } else { self.a }
+    }
+
+    fn end_glide(&mut self) {
+        if self.glide_left > 0 {
+            [self.b0, self.p, self.filter_delay, self.a] = self.glide_to;
+            self.glide_left = 0;
+        }
     }
 
     fn update_delay(&mut self, f0: f64, fs: f64) {
@@ -205,6 +250,17 @@ impl Loop {
     /// One sample round the loop at `period` samples.
     #[inline]
     fn tick(&mut self, period: f32) -> f32 {
+        if self.glide_left > 0 {
+            self.glide_left -= 1;
+            if self.glide_left == 0 {
+                [self.b0, self.p, self.filter_delay, self.a] = self.glide_to;
+            } else {
+                self.b0 += self.glide[0];
+                self.p += self.glide[1];
+                self.filter_delay += self.glide[2];
+                self.a += self.glide[3];
+            }
+        }
         self.period = period;
         let x = self.ring.lagrange(self.line(period));
         let mut v = self.b0 * x + self.p * self.z;
@@ -325,6 +381,8 @@ impl WaveString {
 
     /// Retune and re-voice (a new fret, a new pick or a damping change).
     pub fn set(&mut self, s: &Setting) {
+        self.v.end_glide();
+        self.h.end_glide();
         self.hz = s.hz;
         self.v.a = s.dispersion;
         self.h.a = s.dispersion;
@@ -338,12 +396,34 @@ impl WaveString {
         self.h.period = period / self.h.ratio;
     }
 
-    /// Change only the damping (mute, release) at the current pitch.
+    /// Change only the damping (mute, release) at the current pitch,
+    /// gliding to it over [`DAMPING_GLIDE_S`].
     pub fn set_damping(&mut self, d: Damping) {
         let fs = self.fs;
         let hz = self.hz;
-        self.v.set_loss(hz, fs, d.scaled(V_DECAY));
-        self.h.set_loss(hz * f64::from(self.h.ratio), fs, d.scaled(H_DECAY));
+        let n = (DAMPING_GLIDE_S * fs) as u32;
+        let (va, ha) = (self.v.target_a(), self.h.target_a());
+        self.v.glide_to(hz, fs, d.scaled(V_DECAY), va, n);
+        self.h.glide_to(hz * f64::from(self.h.ratio), fs, d.scaled(H_DECAY), ha, n);
+    }
+
+    /// Move the note the string plays to `hz` without touching its
+    /// filters (a hammer-on or a slide: the finger, not a pick, moves;
+    /// [`follow`](Self::follow) brings the filters along the length).
+    pub fn retune(&mut self, hz: f64) {
+        self.hz = hz;
+        let period = (self.fs / hz) as f32;
+        self.v.period = period;
+        self.h.period = period / self.h.ratio;
+    }
+
+    /// Glide the filters, over `samples`, to a string sounding `hz`
+    /// (where a slide has the finger now) with stiffness `dispersion`
+    /// and damping `d`. The note it plays stays put.
+    pub fn follow(&mut self, hz: f64, dispersion: f32, d: Damping, samples: u32) {
+        let fs = self.fs;
+        self.v.glide_to(hz, fs, d.scaled(V_DECAY), dispersion, samples);
+        self.h.glide_to(hz * f64::from(self.h.ratio), fs, d.scaled(H_DECAY), dispersion, samples);
     }
 
     fn noise(&mut self) -> f32 {
