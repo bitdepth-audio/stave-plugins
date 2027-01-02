@@ -208,6 +208,19 @@ impl Media {
             f.set(hz(2_500.0), q_of(0.0));
         }
         self.rumble_lp.set(hz(60.0), q_of(0.4));
+        self.reset();
+    }
+
+    /// Back to as prepared, allocation-free: the lines silent, the
+    /// filters at rest, every wander and random draw from its start.
+    pub(super) fn reset(&mut self) {
+        for l in &mut self.line {
+            l.reset();
+        }
+        let lanes = self.lp.iter_mut().chain(&mut self.hp).chain(&mut self.hiss_tilt);
+        for f in lanes.chain([&mut self.rumble_lp]) {
+            f.reset();
+        }
         self.rng = Xorshift32::new(0x51A6_E10F);
         self.phase = 0.0;
         self.drift_from = 0.0;

@@ -111,6 +111,20 @@ impl Plugin for Saga {
         self.cost.prepare(env.sample_rate);
     }
 
+    /// Back to as prepared, allocation-free: the machines' lines silent,
+    /// the clock and the wet stage at rest, MOD's LFO from its start.
+    fn reset(&mut self) {
+        self.controls.snap(&self.params);
+        self.mode = self.params.mode.value().0 as usize;
+        self.fade = 1.0;
+        self.last_clock = 1.0;
+        self.motion.reset();
+        self.clock.reset();
+        self.clock.set_clock(1.0);
+        self.programs.reset();
+        self.wet.reset();
+    }
+
     fn process(&mut self, block: &mut Block<'_>) {
         let p = &*self.params;
         // 1. Bind: the program, its voicing, the converter filters at

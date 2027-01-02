@@ -249,3 +249,49 @@ fn silence_in_silence_out() {
         assert!(peak < 1e-6, "state {s}: {peak}");
     }
 }
+
+/// Frames after the input ends until Strata's output last rises above
+/// −120 dBFS, and the tail it reports (latency included), with `set`.
+fn ring_and_tail(set: &[(&str, f64)]) -> (usize, usize) {
+    let mut b = PluginHarness::<Strata>::builder().sample_rate(SR).block_size(BLOCK);
+    for (k, v) in set {
+        b = b.set(k, *v);
+    }
+    let mut h = b.build();
+    let stave::Tail::Samples(tail) = h.tail() else {
+        panic!("Strata reports a finite tail");
+    };
+    let (sounding, total) = (SR as usize, 3 * SR as usize);
+    let mut s = 1u32;
+    let mut out = Vec::with_capacity(total);
+    for b in 0..total / BLOCK {
+        for ch in h.inputs_mut() {
+            for (i, x) in ch.iter_mut().enumerate() {
+                *x = if b * BLOCK + i < sounding {
+                    s ^= s << 13;
+                    s ^= s >> 17;
+                    s ^= s << 5;
+                    (s as f32 / u32::MAX as f32 - 0.5) * 0.5
+                } else {
+                    0.0
+                };
+            }
+        }
+        h.process(&[]);
+        out.extend_from_slice(&h.outputs()[0]);
+    }
+    let last = out.iter().rposition(|y| y.abs() > 1e-6).unwrap_or(0);
+    (last.saturating_sub(sounding), tail as usize)
+}
+
+#[test]
+fn the_tail_covers_the_ring_out() {
+    // A host may stop running a plugin once its input has been silent
+    // for the tail it reports: whatever it still sounds then is cut.
+    for state in 0..5 {
+        for gain in [0.0, 0.5, 1.0] {
+            let (ring, tail) = ring_and_tail(&[("state", f64::from(state)), ("gain", gain)]);
+            assert!(ring <= tail, "state {state}, gain {gain}: rings {ring} frames past the input, the tail is {tail}");
+        }
+    }
+}

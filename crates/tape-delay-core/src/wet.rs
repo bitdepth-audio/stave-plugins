@@ -39,6 +39,12 @@ impl Wet {
         }
     }
 
+    pub fn reset(&mut self) {
+        for f in &mut self.tone {
+            f.reset();
+        }
+    }
+
     #[inline]
     pub fn process(&mut self, x: [f32; 2], tone: f32, width: f32) -> [f32; 2] {
         // Per frame: TONE's glide is part of the instrument (a filter

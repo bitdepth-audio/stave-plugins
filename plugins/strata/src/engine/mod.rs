@@ -32,6 +32,10 @@ const FULL_SCALE_V: f64 = 4.5;
 /// Points in the face's transfer picture.
 const CURVE_POINTS: usize = 97;
 const FADE_MS: f32 = 6.0;
+/// How long the circuit rings on after its input stops (the coupling caps
+/// and the tone stack settling), to below −120 dBFS: ~0.24 s measured at
+/// the worst state and gain, with margin.
+const RING_S: f32 = 0.35;
 
 #[derive(Taps)]
 pub struct StrataTaps {
@@ -354,7 +358,7 @@ impl Plugin for Strata {
     }
 
     fn tail(&self) -> Tail {
-        Tail::Samples(self.latency + (self.rate * 0.05) as u32)
+        Tail::Samples(self.latency + (self.rate * RING_S) as u32)
     }
 
     fn face(params: &StrataParams) -> Option<Face> {
