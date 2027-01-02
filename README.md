@@ -69,7 +69,10 @@ cargo install --locked --git https://github.com/bitdepth-audio/stave --tag v0.1.
 stave-play build/StaveEddy.vst3
 ```
 
-`scripts/bundle-all.sh` builds and installs every plugin.
+`scripts/bundle-all.sh` builds and installs every plugin. Both also put each
+plugin's factory presets, as `.vstpreset` files, in
+`~/Library/Audio/Presets/Bitdepth Audio/<Plugin>/`, where VST3 hosts' preset
+browsers and the CLAP builds' preset discovery find them.
 
 Splinter bundles CC0 and CC BY 4.0 one-shots that are not in git (`*.wav` is ignored):
 `scripts/splinter-samples.sh` rebuilds them, bit for bit, from their pinned

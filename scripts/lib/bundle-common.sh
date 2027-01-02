@@ -10,6 +10,9 @@ STAVE_BUNDLE_VENDOR="${STAVE_BUNDLE_VENDOR:-audio.bitdepth}"
 STAVE_BUNDLE_VERSION="${STAVE_BUNDLE_VERSION:-0.0.1}"
 USER_VST3_DIR="${HOME}/Library/Audio/Plug-Ins/VST3"
 USER_CLAP_DIR="${HOME}/Library/Audio/Plug-Ins/CLAP"
+# The VST3 preset root: presets go in <vendor>/<plugin>/ under it, where
+# VST3 hosts and the plugins' CLAP preset discovery look.
+USER_PRESET_DIR="${HOME}/Library/Audio/Presets"
 
 # cargo's flag for a profile name: release → --release, debug → (none).
 profile_args() {
@@ -95,6 +98,35 @@ fresh_install() {
   mkdir -p "$2"
   rm -rf "$2/$(basename "$1")"
   cp -R "$1" "$2/"
+}
+
+# The framework's CLI (`stave`), which exports a built VST3's factory
+# presets: $STAVE_CLI, else built once from the linked checkout
+# (scripts/link-framework.sh) or the rev Cargo.toml pins, into
+# target/framework-cli/<rev>.
+stave_cli() {
+  if [[ -n ${STAVE_CLI:-} ]]; then echo "$STAVE_CLI"; return; fi
+  local linked rev root
+  linked=$(sed -n 's#^stave = { path = "\(.*\)/crates/stave" }#\1#p' "$REPO_ROOT/Cargo.toml" | head -1)
+  if [[ -n $linked ]]; then
+    root="${REPO_ROOT}/target/framework-cli/linked"
+    cargo install -q --locked --root "$root" --path "$linked/tools/stave-cli" >&2 || return 1
+  else
+    rev=$(sed -n -E 's#^stave = \{ git = "[^"]+", (tag|rev) = "([^"]+)" \}#\2#p' "$REPO_ROOT/Cargo.toml" | head -1)
+    root="${REPO_ROOT}/target/framework-cli/${rev}"
+    if [[ ! -x "$root/bin/stave" ]]; then
+      cargo install -q --locked --root "$root" --git https://github.com/stave-dsp/stave --rev "$rev" stave-cli >&2 || return 1
+    fi
+  fi
+  echo "$root/bin/stave"
+}
+
+# export_presets <vst3 bundle> <preset root>: its factory presets as
+# .vstpreset files, the bytes its own getState returns.
+export_presets() {
+  local cli
+  cli=$(stave_cli) || return 1
+  "$cli" presets export "$1" "$2" >/dev/null
 }
 
 # Every plugin crate in the workspace.

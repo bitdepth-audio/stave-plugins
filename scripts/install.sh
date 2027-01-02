@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build → bundle → validate → fresh-inode install, one command.
+# Build → bundle → validate → fresh-inode install, with the factory
+# presets as .vstpreset files in the VST3 preset folder, one command.
 # Exists because of two footguns: bundling without building (a stale
 # dylib once passed validation), and cp -R over a bundle a running host
 # has mapped (see fresh_install in lib/bundle-common.sh).
@@ -36,4 +37,5 @@ fi
 
 fresh_install "$VST3" "$USER_VST3_DIR"
 fresh_install "$CLAP" "$USER_CLAP_DIR"
-echo "installed $(basename "$VST3" .vst3) (VST3 + CLAP, fresh inodes)"
+export_presets "$VST3" "$USER_PRESET_DIR"
+echo "installed $(basename "$VST3" .vst3) (VST3 + CLAP, fresh inodes; presets in $USER_PRESET_DIR)"

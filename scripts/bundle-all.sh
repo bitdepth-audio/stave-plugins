@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build, bundle (VST3 + CLAP) and fresh-install every plugin in plugins/.
+# Build, bundle (VST3 + CLAP) and fresh-install every plugin in plugins/,
+# with its factory presets in the VST3 preset folder.
 # One failing plugin doesn't stop the batch; the exit code reports it.
 # For validation as well, use scripts/validate-formats.sh (all plugins)
 # or scripts/install.sh (one plugin).
@@ -27,6 +28,9 @@ for c in "${crates[@]}"; do
       dest=$USER_VST3_DIR; [[ $ext == clap ]] && dest=$USER_CLAP_DIR
       fresh_install "$bundle" "$dest"
       echo "  installed $(basename "$bundle")"
+      if [[ $ext == vst3 ]] && ! export_presets "$bundle" "$USER_PRESET_DIR"; then
+        echo "  ! preset export failed: $c"; fail=1
+      fi
     else
       echo "  ! bundle failed: $c ($ext)"; fail=1
     fi
