@@ -30,7 +30,7 @@ fn face_fits_the_window() {
 }
 
 /// THE GARDEN MOVES WITH THE SOUND, AND ONLY THE GARDEN REPAINTS: while
-/// the plugin plays, a frame repaints the screen's patch and the meters,
+/// the plugin plays, each 30 Hz frame repaints the screen's patch and the meters,
 /// never the window; once it has gone silent and its taps rest, no frame
 /// repaints anything (an idle editor costs nothing).
 #[test]
@@ -51,6 +51,9 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
         (seed as f32 / u32::MAX as f32 - 0.5) * 0.5
     };
     assert_eq!(ui.update(2.0, &mut canvas), Damage::Full, "the first frame paints the face");
+    // Live damage is paced to the face's 30 Hz, so of 60 vsyncs about
+    // every second one paints and the rest paint nothing.
+    let mut paints = 0;
     for frame in 0..60 {
         let block: Vec<f32> = (0..800).map(|_| noise()).collect();
         for input in harness.inputs_mut() {
@@ -62,10 +65,13 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
             Damage::Parts(patches) => {
                 let area: f64 = patches.iter().map(|r| r.w * r.h).sum();
                 assert!(area < 0.4 * w * h, "frame {frame}: repainted {area:.0} of {:.0} pt²", w * h);
+                paints += 1;
             }
-            other => panic!("frame {frame}: a playing garden repaints its patches, not {other:?}"),
+            Damage::None => {}
+            Damage::Full => panic!("frame {frame}: a playing garden repaints its patches, not the window"),
         }
     }
+    assert!((29..=31).contains(&paints), "a playing garden paints at 30 Hz: {paints} of 60 vsyncs");
     // The garden rings on: its taps rest at their floor (−120 dB) some
     // six seconds into the silence.
     for _ in 0..480 {

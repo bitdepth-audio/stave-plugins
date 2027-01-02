@@ -52,7 +52,7 @@ fn the_keyboard_walks_the_mic_to_the_end_of_its_range() {
 }
 
 /// THE CONE'S TRACE SCROLLS WHILE IT MOVES, AND ONLY IT REPAINTS: while
-/// the cab plays, a frame repaints the trace and response patches,
+/// the cab plays, each 30 Hz frame repaints the trace and response patches,
 /// never the window; once it has gone silent and the trace has run flat,
 /// no frame repaints anything (an idle editor costs nothing).
 #[test]
@@ -73,6 +73,9 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
         (seed as f32 / u32::MAX as f32 - 0.5) * 0.5
     };
     assert_eq!(ui.update(2.0, &mut canvas), Damage::Full, "the first frame paints the face");
+    // Live damage is paced to the face's 30 Hz, so of 60 vsyncs about
+    // every second one paints and the rest paint nothing.
+    let mut paints = 0;
     for frame in 0..60 {
         let block: Vec<f32> = (0..800).map(|_| noise()).collect();
         for input in harness.inputs_mut() {
@@ -84,10 +87,13 @@ fn a_playing_face_repaints_what_moves_and_an_idle_one_nothing() {
             Damage::Parts(patches) => {
                 let area: f64 = patches.iter().map(|r| r.w * r.h).sum();
                 assert!(area < 0.25 * w * h, "frame {frame}: repainted {area:.0} of {:.0} pt²", w * h);
+                paints += 1;
             }
-            other => panic!("frame {frame}: a playing cab repaints its patches, not {other:?}"),
+            Damage::None => {}
+            Damage::Full => panic!("frame {frame}: a playing cab repaints its patches, not the window"),
         }
     }
+    assert!((29..=31).contains(&paints), "a playing cab paints at 30 Hz: {paints} of 60 vsyncs");
     for _ in 0..480 {
         for input in harness.inputs_mut() {
             input.fill(0.0);
