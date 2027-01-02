@@ -652,3 +652,38 @@ fn hold_freezes_the_generated_room() {
     let (a, b) = (rms(&out[(FS * 3.0) as usize..(FS * 4.0) as usize]), rms(&out[(FS * 7.0) as usize..(FS * 8.0) as usize]));
     assert!(b > 1e-4 && (b / a).log10().abs() * 20.0 < 3.0, "held: {:.1} dB over 4 s", 20.0 * (b / a).log10());
 }
+
+/// `input` through a fresh instance, or through one that first ran
+/// `idle` silent blocks (a host's transport stopped) and was then reset.
+fn after_idle(idle: usize, input: &[f32]) -> Vec<f32> {
+    let mut h = PluginHarness::<Engram>::builder().sample_rate(FS).block_size(BLOCK).build();
+    if idle > 0 {
+        for _ in 0..idle {
+            for ch in h.inputs_mut() {
+                ch.fill(0.0);
+            }
+            h.process(&[]);
+        }
+        h.reset();
+    }
+    let mut out = Vec::with_capacity(input.len());
+    for chunk in input.chunks(BLOCK) {
+        for ch in h.inputs_mut() {
+            ch[..chunk.len()].copy_from_slice(chunk);
+            ch[chunk.len()..].fill(0.0);
+        }
+        h.process(&[]);
+        out.extend_from_slice(&h.outputs()[0][..chunk.len()]);
+    }
+    out
+}
+
+#[test]
+fn a_reset_plays_as_fresh() {
+    // A host resets before a bounce; what ran before (here, idle
+    // blocks, whose room still wanders) must not be heard in it.
+    let input = noise(FS as usize, 0.3);
+    let (fresh, reset) = (after_idle(0, &input), after_idle(40, &input));
+    let first = fresh.iter().zip(&reset).position(|(a, b)| a != b);
+    assert_eq!(first, None, "after a reset the output departs from a fresh instance's at this frame");
+}

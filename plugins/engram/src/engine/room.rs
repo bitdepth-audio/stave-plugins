@@ -257,6 +257,11 @@ impl Room {
         }
         self.lp = [0.0; LINES];
         self.energy = [0.0; LINES];
+        // The wander and the refit cadence from their start, as new.
+        self.lens = [1.0; LINES];
+        self.phase = core::array::from_fn(|i| i as f32 / LINES as f32);
+        self.refit = 0;
+        self.gen_on = false;
         self.energy_k = tau_coeff(ms(80.0), sr);
         self.glide = tau_coeff(ms(40.0), sr);
         self.share = self.share_to;
