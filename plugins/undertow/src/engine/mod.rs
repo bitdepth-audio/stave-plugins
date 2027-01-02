@@ -59,6 +59,71 @@ pub struct Undertow {
     cost: CostTaps,
 }
 
+/// A small lookup table for snapping a tracked MIDI pitch to the nearest
+/// degree of the host's current scale. Built once per block so the sample
+/// loop only does two indexed reads and a comparison.
+#[derive(Clone, Copy)]
+struct ScaleSnap {
+    lower: [u8; 12],
+    upper: [u8; 12],
+}
+
+impl ScaleSnap {
+    fn new(bits: u16) -> Option<Self> {
+        if bits == 0 {
+            return None;
+        }
+        let mut lower = [u8::MAX; 12];
+        let mut upper = [u8::MAX; 12];
+        for pc in 0..12usize {
+            for distance in 0..=12usize {
+                if lower[pc] == u8::MAX && bits & (1 << ((pc + 12 - distance % 12) % 12)) != 0 {
+                    lower[pc] = distance as u8;
+                }
+                if distance > 0 && upper[pc] == u8::MAX && bits & (1 << ((pc + distance) % 12)) != 0 {
+                    upper[pc] = distance as u8;
+                }
+            }
+        }
+        debug_assert!(lower.iter().all(|distance| *distance != u8::MAX));
+        debug_assert!(upper.iter().all(|distance| *distance != u8::MAX));
+        Some(Self { lower, upper })
+    }
+
+    fn nearest(self, note: f32) -> f32 {
+        let floor = note.floor();
+        let pc = (floor as i32).rem_euclid(12) as usize;
+        let down = self.lower[pc] as f32 + note - floor;
+        let up = self.upper[pc] as f32 - (note - floor);
+        if down <= up {
+            floor - self.lower[pc] as f32
+        } else {
+            floor + self.upper[pc] as f32
+        }
+    }
+}
+
+#[cfg(test)]
+mod scale_snap_tests {
+    use super::ScaleSnap;
+
+    const C_MAJOR: u16 = (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11);
+
+    #[test]
+    fn nearest_scale_degree_keeps_continuous_pitch_and_breaks_ties_down() {
+        let snap = ScaleSnap::new(C_MAJOR).unwrap();
+        assert_eq!(snap.nearest(60.25), 60.0);
+        assert_eq!(snap.nearest(63.0), 62.0);
+        assert_eq!(snap.nearest(63.2), 64.0);
+        assert_eq!(snap.nearest(59.75), 60.0);
+    }
+
+    #[test]
+    fn no_key_leaves_the_tracked_pitch_alone() {
+        assert!(ScaleSnap::new(0).is_none());
+    }
+}
+
 impl Plugin for Undertow {
     const INFO: Info = Info {
         id: "audio.bitdepth.undertow.vst3",
@@ -117,6 +182,9 @@ impl Plugin for Undertow {
 
     fn process(&mut self, block: &mut Block<'_>) {
         let p = &self.params;
+        let scale_snap = block
+            .harmony()
+            .and_then(|harmony| ScaleSnap::new(harmony.scale().bits()));
         // 1. Bind: the interval and the tuning's glide.
         let ratio = INTERVAL_RATIOS[p.interval.value().0 as usize];
         self.tracker.set_glide(p.glide.value(), self.sample_rate);
@@ -148,18 +216,19 @@ impl Plugin for Undertow {
 
             // The note, and everything tuned to it.
             *note = tracker.tick(mid);
+            let tuned_note = scale_snap.map_or(*note, |snap| snap.nearest(*note));
             let (focus, drive, width) = (focus_ramp.next(), drive_ramp.next(), width_ramp.next());
             let (floor_hz, root_db) = (floor_ramp.next(), root_ramp.next());
             if frame.is_multiple_of(CONTROL_FRAMES) {
                 sub.set(focus, drive);
-                sub.tune(*note);
-                root.tune(*note, root_db, width);
-                growl.tune(*note);
+                sub.tune(tuned_note);
+                root.tune(tuned_note, root_db, width);
+                growl.tune(tuned_note);
                 floor.set(floor_hz);
             }
             frame += 1;
 
-            let low = sub.tick(mid, *note * to_step, ratio) * sub_ramp.next() * tracker.presence();
+            let low = sub.tick(mid, tuned_note * to_step, ratio) * sub_ramp.next() * tracker.presence();
             let grit = growl.tick(mid, growl_ramp.next());
             let bell = root.tick(dry);
             let wet = floor.tick([bell[0] + low + grit, bell[1] + low + grit]);
