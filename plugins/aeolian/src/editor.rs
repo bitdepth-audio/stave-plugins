@@ -2,7 +2,7 @@
 //! the two big brass controls that play it (WIND wakes the strings,
 //! SUSTAIN keeps them ringing); underneath, the strings (tone, the
 //! register selector, mix), the motion (drift with its AIR and SWAY
-//! buttons) and the footswitch. Output trim stays in the host's menus.
+//! buttons) and the footswitch. Output trim and FOLLOW stay in the host's menus.
 
 use stave::prelude::*;
 

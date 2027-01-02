@@ -10,6 +10,6 @@ stave_test::plugin_checks!(stave_aeolian_vst3::Aeolian, {
         },
         PerfCase { name: "HIGH register", set: &[("register", 4.0), ("sustain", 0.9)] },
     ],
-    // Output trim stays in the host's menus (see editor.rs).
-    off_face: &["output"],
+    // Output trim and FOLLOW stay in the host's menus (see editor.rs).
+    off_face: &["output", "follow"],
 });

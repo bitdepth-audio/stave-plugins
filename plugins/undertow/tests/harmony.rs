@@ -1,6 +1,6 @@
 //! Undertow follows the current song scale when tuning its derived tones.
 
-use stave::__core::HarmonyContext;
+use stave::prelude::HarmonyContext;
 use stave_test::PluginHarness;
 use stave_undertow_vst3::Undertow;
 

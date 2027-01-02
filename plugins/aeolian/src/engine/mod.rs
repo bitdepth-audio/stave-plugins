@@ -4,6 +4,8 @@
 //!   string's excitation, gated by WIND (velocity) and dominance.
 //! * `strings.rs` — `Strings`: twelve doubled Karplus–Strong voices,
 //!   SUSTAIN = decay, TONE = damping, VIBRATO = per-voice drift.
+//! * `follow.rs` — `Follow`: FOLLOW, the song's chord or scale gating
+//!   which strings the detector may wake.
 //! * `ensemble.rs` — `Ensemble`: CHORUS width.
 //! * `telemetry.rs` — `AeolianTaps`: each string's ring level and the
 //!   harp's clock → the face's vibrating strings.
@@ -17,11 +19,13 @@ use crate::params::AeolianParams;
 
 mod detect;
 mod ensemble;
+mod follow;
 mod strings;
 mod telemetry;
 
 use self::detect::{Detector, CLASSES};
 use self::ensemble::Ensemble;
+use self::follow::Awake;
 use self::strings::{Strings, Voicing};
 pub use self::telemetry::AeolianTaps;
 
@@ -64,6 +68,7 @@ pub struct Aeolian {
     detector: Detector,
     strings: Strings,
     ensemble: Ensemble,
+    follow: Awake,
     tone: [Svf; 2],
     pans: [[f32; 2]; CLASSES],
     taps: AeolianTaps,
@@ -99,6 +104,7 @@ impl Plugin for Aeolian {
             detector: Detector::new(),
             strings: Strings::new(),
             ensemble: Ensemble::new(),
+            follow: Awake::new(),
             tone: [Svf::new(hz(TONE_HI_HZ), TONE_Q); 2],
             pans: pans(),
             taps: AeolianTaps::new(telemetry),
@@ -114,6 +120,7 @@ impl Plugin for Aeolian {
         self.detector.prepare(env.sample_rate);
         self.strings.prepare(env.sample_rate);
         self.ensemble.prepare(env.sample_rate);
+        self.follow.prepare(env.sample_rate);
         self.ensemble.reset_to(self.params.air.value());
         for lp in &mut self.tone {
             lp.prepare(env.sample_rate);
@@ -123,6 +130,7 @@ impl Plugin for Aeolian {
     fn reset(&mut self) {
         self.detector.reset();
         self.strings.reset();
+        self.follow.reset();
         self.ensemble.reset(self.params.air.value());
         for lp in &mut self.tone {
             lp.reset();
@@ -135,6 +143,7 @@ impl Plugin for Aeolian {
         // 1. Bind: the register and the switches.
         let octave = LOW_OCTAVE + p.register.value().0 as i32;
         let (chorus, vibrato) = (p.air.value(), p.sway.value());
+        let awake = Awake::mask(p.follow.value(), block.harmony());
         let nyq = 0.45 * self.sample_rate;
 
         // 2. The audio block.
@@ -148,13 +157,7 @@ impl Plugin for Aeolian {
         } = self.controls.ramp(block, p);
         let (detector, strings, ensemble, tone, pans) =
             (&mut self.detector, &mut self.strings, &mut self.ensemble, &mut self.tone, &self.pans);
-        // A chord context is a sympathetic-string tuning: detector energy
-        // outside its chord classes cannot excite the twelve string loops.
-        // With no chord (or N.C.), the instrument keeps its chromatic mode.
-        let chord_tones = block
-            .harmony()
-            .filter(|h| h.root().is_some())
-            .map(|h| h.chord_tones().bits());
+        let follow = &mut self.follow;
         let mut frame = 0usize;
 
         let frames = block.frames();
@@ -180,13 +183,7 @@ impl Plugin for Aeolian {
             let dry = if active >= 2 { [fr.input(0), fr.input(1)] } else { [fr.input(0); 2] };
             let mut exc = [0.0f32; CLASSES];
             detector.tick(0.5 * (dry[0] + dry[1]), s, &mut exc);
-            if let Some(tones) = chord_tones {
-                for (c, e) in exc.iter_mut().enumerate() {
-                    if tones & (1 << c) == 0 {
-                        *e = 0.0;
-                    }
-                }
-            }
+            follow.tick(awake, &mut exc);
             let mut ring = [0.0f32; CLASSES];
             strings.tick(&exc, &mut ring);
             let mut harp = [0.0f32; 2];

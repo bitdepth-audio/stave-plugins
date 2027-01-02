@@ -17,6 +17,14 @@ param_enum! {
     pub const REGISTERS: Register = ["C2", "C3", "C4", "C5", "C6"];
 }
 
+param_enum! {
+    /// FOLLOW: which strings the song's harmony (from the host) lets
+    /// wake: every string (OFF), the current chord's, or the key's
+    /// scale's. A host without harmony, a chord of N.C. or no key leaves
+    /// every string awake.
+    pub const FOLLOWS: Follow = ["OFF", "CHORD", "SCALE"];
+}
+
 #[derive(Params)]
 pub struct AeolianParams {
     /// Output trim (host-side; not on the face).
@@ -42,6 +50,9 @@ pub struct AeolianParams {
     pub air: BoolParam,
     /// SWAY: each string's pitch drifts on its own.
     pub sway: BoolParam,
+    /// FOLLOW: the song's chord or scale picks the strings (host-side; not
+    /// on the face).
+    pub follow: EnumParam<Follow>,
 }
 
 impl Default for AeolianParams {
@@ -86,6 +97,7 @@ impl Default for AeolianParams {
             sway: BoolParam::new(ParamId(10), "sway", false)
                 .group("Motion")
                 .names("OFF", "ON"),
+            follow: EnumParam::new(ParamId(11), "follow", Follow(0)).group("Strings"),
         }
     }
 }

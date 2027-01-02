@@ -103,27 +103,6 @@ impl ScaleSnap {
     }
 }
 
-#[cfg(test)]
-mod scale_snap_tests {
-    use super::ScaleSnap;
-
-    const C_MAJOR: u16 = (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11);
-
-    #[test]
-    fn nearest_scale_degree_keeps_continuous_pitch_and_breaks_ties_down() {
-        let snap = ScaleSnap::new(C_MAJOR).unwrap();
-        assert_eq!(snap.nearest(60.25), 60.0);
-        assert_eq!(snap.nearest(63.0), 62.0);
-        assert_eq!(snap.nearest(63.2), 64.0);
-        assert_eq!(snap.nearest(59.75), 60.0);
-    }
-
-    #[test]
-    fn no_key_leaves_the_tracked_pitch_alone() {
-        assert!(ScaleSnap::new(0).is_none());
-    }
-}
-
 impl Plugin for Undertow {
     const INFO: Info = Info {
         id: "audio.bitdepth.undertow.vst3",
@@ -261,5 +240,26 @@ impl Plugin for Undertow {
 
     fn presets(params: &UndertowParams) -> Vec<Preset> {
         crate::presets::presets(params)
+    }
+}
+
+#[cfg(test)]
+mod scale_snap_tests {
+    use super::ScaleSnap;
+
+    const C_MAJOR: u16 = (1 << 0) | (1 << 2) | (1 << 4) | (1 << 5) | (1 << 7) | (1 << 9) | (1 << 11);
+
+    #[test]
+    fn nearest_scale_degree_keeps_continuous_pitch_and_breaks_ties_down() {
+        let snap = ScaleSnap::new(C_MAJOR).unwrap();
+        assert_eq!(snap.nearest(60.25), 60.0);
+        assert_eq!(snap.nearest(63.0), 62.0);
+        assert_eq!(snap.nearest(63.2), 64.0);
+        assert_eq!(snap.nearest(59.75), 60.0);
+    }
+
+    #[test]
+    fn no_key_leaves_the_tracked_pitch_alone() {
+        assert!(ScaleSnap::new(0).is_none());
     }
 }
