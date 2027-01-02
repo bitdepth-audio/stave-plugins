@@ -86,13 +86,16 @@ impl Tank {
         for i in 0..LINES {
             let w = 2.0 * core::f32::consts::PI * WOBBLE_HZ[i] / fs;
             self.rot[i] = (w.cos(), w.sin());
-            let ph = i as f32 * 0.7;
-            self.osc[i] = (ph.cos(), ph.sin());
         }
         self.reset();
     }
 
+    /// Silent lines, and each line's wobble from its start phase.
     pub fn reset(&mut self) {
+        for i in 0..LINES {
+            let ph = i as f32 * 0.7;
+            self.osc[i] = (ph.cos(), ph.sin());
+        }
         for l in &mut self.lines {
             l.reset();
         }

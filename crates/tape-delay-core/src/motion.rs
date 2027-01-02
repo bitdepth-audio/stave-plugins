@@ -15,6 +15,8 @@ use stave::dsp::units::{ms};
 const IV_OCTAVES: f32 = 1.0;
 /// MOD fully up wobbles the clock this many octaves either way.
 const MOD_OCTAVES: f32 = 0.05;
+/// The random shape's first state.
+const SEED: u32 = 0x2545_F491;
 
 pub struct Motion {
     host_hz: f32,
@@ -42,18 +44,25 @@ impl Motion {
             phase: 0.0,
             held: 0.0,
             target: 0.0,
-            rng: 0x2545_F491,
+            rng: SEED,
             lag: Lag::new(ms(3.0), ms(3.0)),
         }
     }
 
     pub fn prepare(&mut self, host_hz: f32) {
         self.host_hz = host_hz;
+        self.lag.prepare(host_hz);
+        self.reset();
+    }
+
+    /// Back to as prepared: no dive, the LFO and the random steps from
+    /// their start.
+    pub fn reset(&mut self) {
         self.dive = 0.0;
         self.phase = 0.0;
         self.held = 0.0;
         self.target = 0.0;
-        self.lag.prepare(host_hz);
+        self.rng = SEED;
         self.lag.reset();
     }
 

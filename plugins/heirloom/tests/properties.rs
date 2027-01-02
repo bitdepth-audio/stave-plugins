@@ -299,3 +299,38 @@ fn the_record_turns_at_33_and_a_third_sags_on_hold_and_brakes_on_bypass() {
     let stopped = rps(&braked, 8.0, 9.0);
     assert!(stopped < 0.01, "bypassed platter still turning at {stopped:.3} rev/s");
 }
+
+/// `input` through a fresh instance, or through one that first ran
+/// `idle` silent blocks (a host's transport stopped) and was then reset.
+fn after_idle(idle: usize, input: &[f32]) -> Vec<f32> {
+    let mut h = PluginHarness::<Heirloom>::builder().sample_rate(FS).block_size(BLOCK).build();
+    if idle > 0 {
+        for _ in 0..idle {
+            for ch in h.inputs_mut() {
+                ch.fill(0.0);
+            }
+            h.process(&[]);
+        }
+        h.reset();
+    }
+    let mut out = Vec::with_capacity(input.len());
+    for chunk in input.chunks(BLOCK) {
+        for ch in h.inputs_mut() {
+            ch[..chunk.len()].copy_from_slice(chunk);
+            ch[chunk.len()..].fill(0.0);
+        }
+        h.process(&[]);
+        out.extend_from_slice(&h.outputs()[0][..chunk.len()]);
+    }
+    out
+}
+
+#[test]
+fn a_reset_plays_as_fresh() {
+    // A host resets before a bounce; what ran before (here, idle
+    // blocks, whose clocks still turn) must not be heard in it.
+    let input = noise(FS as usize, 0.3);
+    let (fresh, reset) = (after_idle(0, &input), after_idle(40, &input));
+    let first = fresh.iter().zip(&reset).position(|(a, b)| a != b);
+    assert_eq!(first, None, "after a reset the output departs from a fresh instance's at this frame");
+}
